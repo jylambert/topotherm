@@ -190,3 +190,35 @@ def nom_pipes(settings):
         columns=["inner", "outer", "jacket", "cost"],
     )
     return df
+
+def flatten_array_columns(
+    gdf: gpd.GeoDataFrame, columns: list[str]
+) -> gpd.GeoDataFrame:
+    """
+    Expands columns holding one array per row into one column per array element
+    (e.g. q_snk -> q_snk_0, q_snk_1, ...), since GIS formats have no array type.
+
+    Parameters
+    ----------
+    gdf : gpd.GeoDataFrame
+        GeoDataFrame with array-valued columns of equal length per row.
+    columns : list[str]
+        Names of the array-valued columns.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        Copy of gdf with the array columns expanded.
+    """
+    parts = [gdf.drop(columns=columns)]
+    for col in columns:
+        values = np.vstack(gdf[col].to_numpy())
+        parts.append(
+            pd.DataFrame(
+                values,
+                index=gdf.index,
+                columns=[f"{col}_{t}" for t in range(values.shape[1])],
+            )
+        )
+    return gpd.GeoDataFrame(pd.concat(parts, axis=1), geometry=gdf.geometry.name)
+

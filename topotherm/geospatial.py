@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point
 from shapely.ops import snap, split
 
-from topotherm.utils import create_dir
+from topotherm.utils import create_dir, flatten_array_columns
 from topotherm.validators import (_validate_point,_validate_geoseries, _validate_sinks,
                                   _validate_same_crs, _timestep_columns)
 
@@ -90,38 +90,6 @@ def _nearest_edge_lines(points: gpd.GeoSeries, edges: gpd.GeoSeries) -> np.ndarr
         point_geoms[point_pos], edge_geoms[edge_pos]
     )
     return lines
-
-
-def _flatten_array_columns(
-    gdf: gpd.GeoDataFrame, columns: list[str]
-) -> gpd.GeoDataFrame:
-    """
-    Expands columns holding one array per row into one column per array element
-    (e.g. q_snk -> q_snk_0, q_snk_1, ...), since GIS formats have no array type.
-
-    Parameters
-    ----------
-    gdf : gpd.GeoDataFrame
-        GeoDataFrame with array-valued columns of equal length per row.
-    columns : list[str]
-        Names of the array-valued columns.
-
-    Returns
-    -------
-    gpd.GeoDataFrame
-        Copy of gdf with the array columns expanded.
-    """
-    parts = [gdf.drop(columns=columns)]
-    for col in columns:
-        values = np.vstack(gdf[col].to_numpy())
-        parts.append(
-            pd.DataFrame(
-                values,
-                index=gdf.index,
-                columns=[f"{col}_{t}" for t in range(values.shape[1])],
-            )
-        )
-    return gpd.GeoDataFrame(pd.concat(parts, axis=1), geometry=gdf.geometry.name)
 
 
 # ---------------------------------------------------------------------------
@@ -521,6 +489,6 @@ def from_gisfiles(
     # Saving results
     create_dir(outputpath)
     gdf_edges.to_file(outputpath / "edges.gpkg")
-    _flatten_array_columns(gdf_nodes, ["q_snk", "flh_snk"]).to_file(
+    flatten_array_columns(gdf_nodes, ["q_snk", "flh_snk"]).to_file(
         outputpath / "nodes.gpkg"
     )

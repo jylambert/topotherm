@@ -133,7 +133,7 @@ def create(
     # Define parameters
     mdl.annuity_pipes = annuity(economics.pipes_c_irr, economics.pipes_lifetime)
 
-    def _annuity_rule(mdl, p):
+    def _annuity_rule(m, p):
         return annuity(
             rate=economics.source_c_irr[p],
             lifetime=economics.source_lifetime[p])
@@ -313,6 +313,13 @@ def create(
         mdl.set_n_i,
         rule=lambda m, j: (mdl.lambda_["ij", j] + mdl.lambda_["ji", j]),
         doc="direction sum; 1 == pipe in use",
+    )
+
+    mdl.direction = pyo.Expression(
+        mdl.set_n_i,
+        mdl.set_t,
+        rule=lambda m, j, t: m.lambda_["ij", j] - m.lambda_["ji", j],
+        doc="Flow direction: 1 == ij, -1 == ji, 0 == not in use",
     )
 
     # TODO: Develop total energy conservation equation for the eco mode

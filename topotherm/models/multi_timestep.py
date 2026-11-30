@@ -60,6 +60,10 @@ def create(
 
     # Initialize model
     mdl = pyo.ConcreteModel()
+    mdl.matrices = matrices
+    mdl.economics = economics
+    mdl.sets = sets
+    mdl.optimization_mode = optimization_mode
 
     # Define index sets
     mdl.set_n_i = pyo.Set(
@@ -79,16 +83,31 @@ def create(
     mdl.dirs = pyo.Set(initialize=["ij", "ji"], doc="Set of pipe directions.")
     mdl.flow = pyo.Set(initialize=["in", "out"], doc="Flow direction in the pipe")
 
+    # Define parameters
+    mdl.annuity_pipes = annuity(economics.pipes_c_irr, economics.pipes_lifetime)
+
+    def _annuity_rule(m, p):
+        return annuity(
+            rate=economics.source_c_irr[p],
+            lifetime=economics.source_lifetime[p])
+
+    mdl.annuity_src = pyo.Param(
+        mdl.set_n_p,
+        initialize=_annuity_rule,
+        within=pyo.NonNegativeReals,
+        doc="Source-side annuity factor [-]",
+    )
+
     # Define the combined set for pipes with consumers in both directions
     mdl.cons = pyo.Set(
-        initialize=[("ij", edge) for edge in sets["connection_c_ij"]]
-        + [("ji", edge) for edge in sets["connection_c_ji"]],
+        initialize=[("ij", edge) for edge in sets["connection_snk_ij"]]
+        + [("ji", edge) for edge in sets["connection_snk_ji"]],
         dimen=2,
         doc="Pipes with consumer in both directions",
     )
 
     mdl.forced_edges = pyo.Set(
-        initialize=np.concatenate([sets["connection_c_ij"], sets["connection_c_ji"]]),
+        initialize=np.concatenate([sets["connection_snk_ij"], sets["connection_snk_ji"]]),
         doc="Pipes with a consumer in direction ij or ji",
     )
 
@@ -379,24 +398,24 @@ def create(
 
     # Changed this also into an expression and tried the new quicksum function
     def revenue_rule(m):
-        total = 0
-        for t in m.set_t:
-            for j in m.set_n:
-                for k in sets["a_snk_out"][j]:
-                    if len(sets["a_i_in"][j]) > 0:
-                        total += (
-                                m.lambda_["ij", sets["a_i_in"][j].item()]
-                                * matrices["flh_snk"][k, t]
-                                * matrices["q_snk"][k, t]
-                        )
-                    if len(sets["a_i_out"][j]) > 0:
-                        total += (
-                                m.lambda_["ji", sets["a_i_out"][j].item()]
-                                * matrices["flh_snk"][k, t]
-                                * matrices["q_snk"][k, t]
-                        )
-        return -m.economics.heat_price * total
+        return -economics.heat_price * pyo.quicksum(
+            m.lambda_b[j] * matrices["flh_snk"][k, t] * matrices["q_snk"][k, t]
+            for k, j in m.consumer_edges
+            for t in m.set_t
+        )
     mdl.revenue = pyo.Expression(rule=revenue_rule, doc="Revenue")
+
+    mdl.is_built = pyo.Expression(
+        mdl.set_n_i,
+        rule=lambda m, j: m.lambda_b[j],
+        doc="1 == pipe is built",
+    )
+    mdl.direction = pyo.Expression(
+        mdl.set_n_i,
+        mdl.set_t,
+        rule=lambda m, j, t: m.lambda_["ij", j, t] - m.lambda_["ji", j, t],
+        doc="Flow direction: 1 == ij, -1 == ji, 0 == not in use",
+    )
 
     # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
     mdl.opex_source = pyo.Expression(

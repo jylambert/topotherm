@@ -62,9 +62,8 @@ def main(
     opt.solve(model, tee=True)
     model.write(str(outputpath / "model.mps"), format="mps")
 
-    r = tt.postprocessing.extract_results(model)
-    gdf_edges = tt.postprocessing.postprocess_edges(model, mat, r, gdf_edges)
-    gdf_nodes = tt.postprocessing. postprocess_nodes(mat, r, gdf_nodes, gdf_edges)
+    gdf_edges = tt.postprocessing.postprocess_edges(model, gdf_edges)
+    gdf_nodes = tt.postprocessing.postprocess_nodes(model, mat, gdf_nodes, gdf_edges)
 
     tt.postprocessing.save_results(model, gdf_nodes, gdf_edges, outputpath)
 
