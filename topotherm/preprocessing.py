@@ -29,8 +29,6 @@ def load_network(filepath, settings, f_src):
     gdf_edges = gpd.read_file(filepath / "edges.gpkg")
     gdf_nodes = load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
 
-    gdf_nodes = settings.substation.assign(gdf_nodes, 'q_snk')
-
     mat = create_matrices_from_gdf(gdf_nodes, gdf_edges)
 
     n_steps = mat["q_snk"].shape[1]
