@@ -308,10 +308,10 @@ def create(
     )
 
     def connection_to_consumer_eco(m, d, j, t):
-        return m.lambda_[d, j, t] <= sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j, t] <= sets[f"lambda_snk_{d}"][j]
 
     def connection_to_consumer_fcd(m, d, j, t):
-        return m.lambda_[d, j, t] == sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j, t] == sets[f"lambda_snk_{d}"][j]
 
     if (optimization_mode == "economic") | (optimization_mode == "sensitivity"):
         msg_ = """Constraint if houses have their own connection-pipe

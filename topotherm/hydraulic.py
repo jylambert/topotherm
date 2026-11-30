@@ -317,39 +317,57 @@ def calc_power_flow(
     return r
 
 
-def regression_thermal_capacity(settings: Settings) -> dict:
+def regression_thermal_capacity(
+    settings: Settings,
+    thermal_capacity,
+    idx_min: int | None = None,
+    idx_max: int | None = None):
     """
     Calculate the regression factors for the linearization of the thermal
     capacity of the pipes. This is the first step in the thermo-hydraulic
     precalculation of the district heating network.
 
+    The regression is restricted to the pipe diameters between ``idx_min`` and
+    ``idx_max`` (both inclusive).
+
     Parameters
     ----------
     settings : Settings
         topotherm.settings.Settings object with all relevant parameters.
+    idx_min : int, optional
+        Index of the first (smallest) diameter included in the regression.
+        Defaults to 0.
+    idx_max : int, optional
+        Index of the last (largest) diameter included in the regression
+        (inclusive). Defaults to the last diameter.
 
     Returns
     -------
     dict
-        Regression factors for the linearization (€/m).
+        Regression factors for the linearization (€/m), plus the indices used.
     """
-    r = calc_power_flow(settings)
-    # calc. linear regression for the given boundary conditions
-    regression = stats.linregress(
-        r["power_flow_max"] / 1000, np.array(settings.piping.cost)
-    )
 
-    r["a"] = np.round(regression.slope, 8)
-    r["b"] = np.round(regression.intercept, 4)
-    r["r2"] = regression.rvalue**2
+    n = len(thermal_capacity)
+    idx_min = 0 if idx_min is None else idx_min
+    idx_max = n - 1 if idx_max is None else idx_max
 
-    # Determine maximal power flow  in kw
-    r["power_flow_max_kW"] = np.round(r["power_flow_max"] / 1000, 3)
+    if not (0 <= idx_min < idx_max < n):
+        raise ValueError(
+            f"Invalid regression range: need 0 <= idx_min < idx_max < {n}, "
+            f"got idx_min={idx_min}, idx_max={idx_max}."
+        )
 
-    # Part load according to outdoor temperature and feed line temperature
-    # @TODO: refactor this
-    r["power_flow_max_partload"] = 1
-    return r
+    # restrict the regression to the selected set of diameters
+    sel = slice(idx_min, idx_max + 1)
+    power_kw = thermal_capacity[sel] / 1000
+    cost = np.array(settings.piping.cost)[sel]
+
+    regression = stats.linregress(power_kw, cost)
+
+    a = np.round(regression.slope, 8)
+    b = np.round(regression.intercept, 4)
+
+    return a, b
 
 
 def calc_heat_loss(settings: Settings) -> dict:
@@ -382,7 +400,12 @@ def calc_heat_loss(settings: Settings) -> dict:
     return r
 
 
-def regression_heat_losses(settings: Settings, thermal_capacity: dict) -> dict:
+def regression_heat_losses(
+    thermal_capacity,
+    heat_loss,
+    idx_min: int | None = None,
+    idx_max: int | None = None
+    ):
     """
     Calculate the regression factors for the linearization of the heat losses
     of the pipes, based on the calculated thermal capacities
@@ -390,27 +413,36 @@ def regression_heat_losses(settings: Settings, thermal_capacity: dict) -> dict:
 
     Parameters
     ----------
-    settings : Settings
-        Settings instance.
     thermal_capacity : dict
         Thermal capacity regression factors.
-
+    #TODO @Jerry what is this?
+    heat_loss : ??????
     Returns
     -------
     dict
         Regression factors for the linearization of the heat losses of the pipes.
     """
 
-    r = calc_heat_loss(settings)
-    maximal_power = thermal_capacity["power_flow_max"]
+    n = len(thermal_capacity)
+    idx_min = 0 if idx_min is None else idx_min
+    idx_max = n - 1 if idx_max is None else idx_max
 
-    regression = stats.linregress(maximal_power / 1000, r["heat_loss"] / 1000)
-    r["b"] = np.round(regression.intercept, 6)
-    r["a"] = np.round(regression.slope, 10)
-    r["r2"] = regression.rvalue**2
-    r["heat_loss"] = r["heat_loss"] / 1000  # in kW
+    if not (0 <= idx_min < idx_max < n):
+        raise ValueError(
+            f"Invalid regression range: need 0 <= idx_min < idx_max < {n}, "
+            f"got idx_min={idx_min}, idx_max={idx_max}."
+        )
 
-    return r
+    # restrict the regression to the selected set of diameters
+    sel = slice(idx_min, idx_max + 1)
+    power_kw = thermal_capacity[sel] / 1000
+
+    regression = stats.linregress(power_kw[sel], heat_loss[sel] / 1000)
+
+    a = np.round(regression.slope, 10)
+    b = np.round(regression.intercept, 6)
+
+    return a, b
 
 
 def diameter_and_velocity(
@@ -499,3 +531,21 @@ def calculate_hydraulics_from_power(
     vel, d = results.T
 
     return m_dot, d, vel
+
+
+def u_value(u_linear, diameter):
+    """Convert linear thermal resistance to U-value referenced to inner surface.
+
+    Parameters
+    ----------
+    u_linear : np.ndarray
+        Linear thermal resistance in m·K/W.
+    diameter : np.ndarray
+        Reference pipe diameters in m.
+
+    Returns
+    -------
+    np.ndarray
+        U-value in W/(m²·K).
+    """
+    return u_linear / (np.pi * diameter)

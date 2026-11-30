@@ -14,8 +14,8 @@ def create(
     matrices: dict,
     sets: dict,
     p_max_pipe_const,
-    regression_inst,
-    regression_losses,
+    regression_inst: dict,
+    regression_losses: dict,
     economics: Economics = Settings().economics,
     optimization_mode: str = "forced",
 
@@ -284,10 +284,10 @@ def create(
     )
 
     def connection_to_consumer_eco(m, d, j):
-        return m.lambda_[d, j] <= sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j] <= sets[f"lambda_snk_{d}"][j]
 
     def connection_to_consumer_fcd(m, d, j):
-        return m.lambda_[d, j] == sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j] == sets[f"lambda_snk_{d}"][j]
 
     if (optimization_mode == "economic") | (optimization_mode == "sensitivity"):
         msg_ = """Constraint if houses have their own connection-pipe

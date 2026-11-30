@@ -189,3 +189,4 @@ def _validate_sinks(gdf: gpd.GeoDataFrame) -> None:
     if non_numeric:
         raise ValueError(f"Columns {non_numeric} must be numeric.")
 
+
