@@ -362,7 +362,7 @@ def create(
                     )
                     for t in m.set_t
                 )
-                >= sets["q_c_tot"]
+                >= sets["q_snk_tot"]
             )
 
         mdl.total_energy_qc = pyo.Constraint(rule=total_energy_qc)
@@ -377,63 +377,68 @@ def create(
         #    mdl.consumer_edges_only, rule=consecutive_optimizations
         #)
 
-    mdl.revenue = pyo.Var(doc="Revenue", domain=pyo.NegativeReals)
-    mdl.revenue_constr = pyo.Constraint(
-        expr=mdl.revenue
-        == sum(
-            sum(
-                mdl.lambda_b[j] * matrices["flh_snk"][k, t] * matrices["q_snk"][k, t]
-                for k, j in mdl.consumer_edges
-            )
+    # Changed this also into an expression and tried the new quicksum function
+    def revenue_rule(m):
+        total = 0
+        for t in m.set_t:
+            for j in m.set_n:
+                for k in sets["a_snk_out"][j]:
+                    if len(sets["a_i_in"][j]) > 0:
+                        total += (
+                                m.lambda_["ij", sets["a_i_in"][j].item()]
+                                * matrices["flh_snk"][k, t]
+                                * matrices["q_snk"][k, t]
+                        )
+                    if len(sets["a_i_out"][j]) > 0:
+                        total += (
+                                m.lambda_["ji", sets["a_i_out"][j].item()]
+                                * matrices["flh_snk"][k, t]
+                                * matrices["q_snk"][k, t]
+                        )
+        return -m.economics.heat_price * total
+    mdl.revenue = pyo.Expression(rule=revenue_rule, doc="Revenue")
+
+    # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
+    mdl.opex_source = pyo.Expression(
+        expr=pyo.quicksum(
+            mdl.P_source[k, t]
+            * economics.source_price[k][t]
+            * matrices["flh_src"][k, t]
             for t in mdl.set_t
-        )
-        * economics.heat_price
-        * (-1),
-        doc="Revenue constraint",
-    )
-
-    mdl.opex_source = pyo.Var(doc="OPEX Source", domain=pyo.NonNegativeReals)
-    mdl.opex_source_constr = pyo.Constraint(
-        expr=mdl.opex_source
-        == sum(
-            sum(
-                mdl.P_source[k, t]
-                * economics.source_price[k][t]
-                * matrices["flh_src"][k][t]
-                for k in mdl.set_n_p
-            )
-            for t in mdl.set_t
-        ),
-        doc="OPEX Source constraint",
-    )
-
-    mdl.capex_pipes = pyo.Var(doc="CAPEX Pipe", domain=pyo.NonNegativeReals)
-    pipes = sum(
-        (
-            (
-                mdl.P_cap[k] * regression_inst["a"][k]
-                + regression_inst["b"][k] * mdl.lambda_b[k]
-            )
-            * annuity(economics.pipes_c_irr, economics.pipes_lifetime)
-            * matrices["l_i"][k]
-        )
-        for k in mdl.set_n_i
-    )
-
-    mdl.capex_pipe_constr = pyo.Constraint(
-        expr=mdl.capex_pipes == pipes, doc="CAPEX Pipe constraint"
-    )
-
-    mdl.capex_source = pyo.Var(doc="CAPEX Source", domain=pyo.NonNegativeReals)
-    mdl.capex_source_constr = pyo.Constraint(
-        expr=mdl.capex_source
-        == sum(
-            mdl.P_source_inst[k]
-            * economics.source_c_inv[k]
-            * annuity(economics.source_c_irr[k], economics.source_lifetime[k])
             for k in mdl.set_n_p
         ),
-        doc="CAPEX Source constraint",
+        doc="OPEX Source",
+    )
+
+    def pipe_cap(k):
+        return mdl.P_cap[k]
+
+    def pipe_var(k):
+        return mdl.P_cap[k] * regression_inst["a"][k] *  matrices["l_i"][k] * mdl.annuity_pipes
+
+    def pipe_fix(k):
+        return regression_inst["b"][k] * mdl.lambda_b[k] * matrices["l_i"][k] * mdl.annuity_pipes
+
+    mdl.pipe_capacity = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_cap(k))
+    mdl.pipe_capex_var = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k))
+    mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
+
+    #Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
+    mdl.pipe_capex = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k))
+    # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
+    mdl.capex_pipes = pyo.Expression(
+        expr=pyo.quicksum(mdl.pipe_capex[k] for k in mdl.set_n_i),
+        doc="Total CAPEX of pipes",
+    )
+
+    mdl.capex_source = pyo.Expression(
+        expr=pyo.quicksum(
+            mdl.P_source_inst[k]
+            * mdl.economics.source_c_inv[k]
+            * mdl.annuity_src[k]
+            for k in mdl.set_n_p
+        ),
+        doc="CAPEX Source",
     )
 
     mdl.obj = pyo.Objective(

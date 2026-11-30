@@ -422,15 +422,15 @@ def create(
         return (mdl.P["ij", "in", k, 0] + mdl.P["ji", "in", k, 0])
 
     # CAREFUL HARDCODED FOR 0 TIME STEPS
-    def pipe_fix(k):
+    def pipe_var(k):
         return pipe_cap(k) * regression_inst["a"][k] *  matrices["l_i"][k] * mdl.annuity_pipes
 
-    def pipe_var(k):
+    def pipe_fix(k):
         return regression_inst["b"][k] * (mdl.lambda_["ij", k] + mdl.lambda_["ji", k]) * matrices["l_i"][k] * mdl.annuity_pipes
 
-    mdl.pipe_capacity = pyo.Expression(mdl.set_n_i, rule = lambda m, k: pipe_cap(k))
-    mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
+    mdl.pipe_capacity = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_cap(k))
     mdl.pipe_capex_var = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k))
+    mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
 
     #Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
     mdl.pipe_capex = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k))

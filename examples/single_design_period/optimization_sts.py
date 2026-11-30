@@ -10,6 +10,7 @@ of the Chair of Energy Systems.
 from pathlib import Path
 
 import numpy as np
+import geopandas as gpd
 import pyomo.environ as pyo
 
 import topotherm as tt
@@ -20,7 +21,6 @@ CONFIGPATH = Path(__file__).parent / "data" / "single_source.yaml"
 
 MODE = "forced"
 SOLVER = "scip"
-F_SRC = 1.2  # upper limit for each heat source
 
 
 def main(
@@ -29,12 +29,15 @@ def main(
         solver="scip",
         mode="forced"):
 
-    """Main function to run the optimization"""
     tt.utils.create_dir(outputpath)
     settings = tt.settings.load(CONFIGPATH)
 
-    gdf_nodes, gdf_edges, mat = tt.preprocessing.load_network(filepath, settings, F_SRC)
+    gdf_nodes = gpd.read_file(filepath / "nodes.gpkg")
+    gdf_edges = gpd.read_file(filepath / "edges.gpkg")
+    gdf_nodes = tt.utils.load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
+
     gdf_edges = tt.preprocessing.assign_pipe_parameters(gdf_edges, settings)
+    mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
 
     # write regression values into an iterable dictionary
     r_thermal_cap = {'a': gdf_edges['inv_var'].values, 'b': gdf_edges['inv_fix'].values}
@@ -61,7 +64,7 @@ def main(
 
     r = tt.postprocessing.extract_results(model)
     gdf_edges = tt.postprocessing.postprocess_edges(model, mat, r, gdf_edges)
-    gdf_nodes =tt.postprocessing. postprocess_nodes(mat, r, gdf_nodes, gdf_edges)
+    gdf_nodes = tt.postprocessing. postprocess_nodes(mat, r, gdf_nodes, gdf_edges)
 
     tt.postprocessing.save_results(model, gdf_nodes, gdf_edges, outputpath)
 

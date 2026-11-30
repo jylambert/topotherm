@@ -6,47 +6,9 @@ import numpy as np
 import pandas as pd
 import geopandas as gpd
 
-from topotherm.create_matrices import create_matrices_from_gdf
-from topotherm.utils import nom_pipes, load_array_columns
+from topotherm.utils import nom_pipes
 from topotherm.hydraulic import (calc_power_flow, regression_thermal_capacity,
                                  calc_heat_loss, regression_heat_losses)
-
-
-def load_network(filepath, settings, f_src):
-    """
-    Load nodes and edges, assign substations and create the matrices.
-
-    Also sets ``settings.economics.source_max_power`` from the peak demand.
-
-    Returns
-    -------
-    gdf_nodes, gdf_edges : gpd.GeoDataFrame
-        Nodes (with q_snk and flh_snk as plain numbers) and edges.
-    mat : dict
-        Matrices for the optimization.
-    """
-    gdf_nodes = gpd.read_file(filepath / "nodes.gpkg")
-    gdf_edges = gpd.read_file(filepath / "edges.gpkg")
-    gdf_nodes = load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
-
-    mat = create_matrices_from_gdf(gdf_nodes, gdf_edges)
-
-    n_steps = mat["q_snk"].shape[1]
-    if n_steps != 1:
-        raise ValueError(
-            f"This script runs the single time step model, but the input has "
-            f"{n_steps} time steps."
-        )
-
-    # single time step: use plain numbers in the node table from here on
-    for col in ["q_snk", "flh_snk"]:
-        gdf_nodes[col] = gdf_nodes[col].map(lambda a: float(a[0]))
-
-    # maximal_peak_power is upper bound for various parameters
-    maximal_peak_power = mat['q_snk'].sum(axis=0).max() * f_src
-    settings.economics.source_max_power = [maximal_peak_power]
-
-    return gdf_nodes, gdf_edges, mat
 
 
 def assign_pipe_parameters(gdf_edges, settings):
