@@ -83,10 +83,10 @@ def create(
     mdl.dirs = pyo.Set(initialize=["ij", "ji"], doc="Set of pipe directions.")
     mdl.flow = pyo.Set(initialize=["in", "out"], doc="Flow direction in the pipe")
     mdl.set_con_ij = pyo.Set(
-        initialize=sets["connection_c_ij"], doc="Pipes with consumer in direction ij"
+        initialize=sets["connection_snk_ij"], doc="Pipes with consumer in direction ij"
     )
     mdl.set_con_ji = pyo.Set(
-        initialize=sets["connection_c_ji"], doc="Pipes with consumer in direction ji"
+        initialize=sets["connection_snk_ji"], doc="Pipes with consumer in direction ji"
     )
 
     mdl.consumer_edges = pyo.Set(
@@ -147,8 +147,8 @@ def create(
 
     # Define the combined set for pipes with consumers in both directions
     mdl.cons = pyo.Set(
-        initialize=[("ij", edge) for edge in sets["connection_c_ij"]]
-        + [("ji", edge) for edge in sets["connection_c_ji"]],
+        initialize=[("ij", edge) for edge in sets["connection_snk_ij"]]
+        + [("ji", edge) for edge in sets["connection_snk_ji"]],
         dimen=2,
         doc="Pipes with consumer in both directions",
     )
@@ -432,7 +432,7 @@ def create(
     mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
     mdl.pipe_capex_var = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k))
 
-    #@Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
+    #Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
     mdl.pipe_capex = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k))
     # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
     mdl.capex_pipes = pyo.Expression(
