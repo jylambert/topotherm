@@ -167,7 +167,7 @@ def pipe_power(
         Heat flow in the pipe (W).
     Examples
     --------
-    >>> pipe_capacity(mass_flow=2.0,
+    >>> pipe_power(mass_flow=2.0,
     ...               temperature_supply=80,
     ...               temperature_return=60,
     ...               cp_water=4180)
@@ -175,36 +175,6 @@ def pipe_power(
     """
     p = mass_flow * cp_water * (temperature_supply - temperature_return)
     return p
-
-
-# this function is it ok?
-def capacity_to_diameter(
-    thermal_power: float,
-    temperature_supply: float,
-    temperature_return: float,
-    cp_water: float,
-) -> float:
-    """
-    Calculate the diameter of the pipe according to the heat flow.
-
-    Parameters
-    ----------
-    thermal_power : float
-        Heat power in the pipe (W).
-    temperature_supply : float
-        Supply temperature (°C or K).
-    temperature_return : float
-        Return temperature (°C or K).
-    cp_water : float
-        Specific heat capacity of water (J/kg·K).
-
-    Returns
-    -------
-    float
-        Diameter of the pipe (m).
-    """
-    d = thermal_power / (cp_water * (temperature_supply - temperature_return))
-    return d
 
 
 def thermal_resistance(
@@ -319,7 +289,7 @@ def calc_power_flow(
 
 def regression_thermal_capacity(
     settings: Settings,
-    thermal_capacity,
+    thermal_capacity: np.ndarray,
     idx_min: int | None = None,
     idx_max: int | None = None):
     """
@@ -401,26 +371,37 @@ def calc_heat_loss(settings: Settings) -> dict:
 
 
 def regression_heat_losses(
-    thermal_capacity,
-    heat_loss,
+    thermal_capacity: np.ndarray,
+    heat_loss: np.ndarray,
     idx_min: int | None = None,
-    idx_max: int | None = None
-    ):
+    idx_max: int | None = None,
+) -> Tuple[float, float]:
     """
     Calculate the regression factors for the linearization of the heat losses
-    of the pipes, based on the calculated thermal capacities
-    (see ``regression_thermal_capacity``).
+    of the pipes as a function of their maximal thermal capacity.
+
+    The regression is restricted to the pipe diameters between ``idx_min`` and
+    ``idx_max`` (both inclusive).
 
     Parameters
     ----------
-    thermal_capacity : dict
-        Thermal capacity regression factors.
-    #TODO @Jerry what is this?
-    heat_loss : ??????
+    thermal_capacity : np.ndarray
+        Maximal thermal power per pipe diameter (W), e.g. ``power_flow_max``
+        from ``calc_power_flow``.
+    heat_loss : np.ndarray
+        Heat loss per pipe diameter at design conditions (W/m), e.g.
+        ``heat_loss`` from ``calc_heat_loss``.
+    idx_min : int, optional
+        Index of the first (smallest) diameter included in the regression.
+        Defaults to 0.
+    idx_max : int, optional
+        Index of the last (largest) diameter included in the regression
+        (inclusive). Defaults to the last diameter.
+
     Returns
     -------
-    dict
-        Regression factors for the linearization of the heat losses of the pipes.
+    tuple of float
+        Slope ``a`` (kW/m per kW) and intercept ``b`` (kW/m).
     """
 
     n = len(thermal_capacity)
@@ -437,7 +418,7 @@ def regression_heat_losses(
     sel = slice(idx_min, idx_max + 1)
     power_kw = thermal_capacity[sel] / 1000
 
-    regression = stats.linregress(power_kw[sel], heat_loss[sel] / 1000)
+    regression = stats.linregress(power_kw, heat_loss[sel] / 1000)
 
     a = np.round(regression.slope, 10)
     b = np.round(regression.intercept, 6)
