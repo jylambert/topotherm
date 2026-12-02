@@ -4,6 +4,7 @@ import shutil
 
 import numpy as np
 import pandas as pd
+import geopandas as gpd
 import pyomo.environ as pyo
 from pyomo.core.base.componentuid import ComponentUID
 
@@ -60,7 +61,7 @@ def solver_to_df(result, model):
     try:
         dfslvr.loc["Termination condition", 0] = slvr_res["Termination condition"]
         dfslvr.loc["Termination condition", "unit"] = "-"
-        dfslvr.loc["User Time", 0] = slvr_res["User time"]
+        dfslvr.loc = slvr_res["User time"]
         dfslvr.loc["User Time", "unit"] = "s"
         dfslvr.loc["Wall Time", 0] = slvr_res["Wall time"]
         dfslvr.loc["Wall Time", "unit"] = "s"
@@ -126,3 +127,98 @@ def find_duplicate_cols(data: np.ndarray, minoccur: int = 2) -> list:
     result = np.split(ind, edges)
     result = [group for group in result if len(group) >= minoccur]
     return result
+
+def load_array_columns(gdf: gpd.GeoDataFrame, names: list[str]) -> gpd.GeoDataFrame:
+    """
+    Rebuilds array columns from one column per time step, i.e. the inverse of
+    how nodes.gpkg is written (q_snk_0, q_snk_1, ... -> q_snk).
+
+    Parameters
+    ----------
+    gdf : gpd.GeoDataFrame
+        Nodes read from file.
+    names : list[str]
+        Base column names, e.g. ["q_snk", "flh_snk"].
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        Copy of gdf with one array per row in each of the given columns.
+
+    Raises
+    ------
+    ValueError
+        If the time step columns are missing or have gaps.
+    """
+    gdf = gdf.copy()
+    for name in names:
+        prefix = f"{name}_"
+        found = sorted(
+            (int(col[len(prefix):]), col)
+            for col in gdf.columns
+            if isinstance(col, str)
+            and col.startswith(prefix)
+            and col[len(prefix):].isdecimal()
+        )
+        if not found:
+            raise ValueError(f"Nodes must contain '{prefix}<timestep>' columns.")
+        steps = [step for step, _ in found]
+        if steps != list(range(len(steps))):
+            raise ValueError(
+                f"'{prefix}' columns must start at 0 and increase by 1 without gaps."
+            )
+        columns = [col for _, col in found]
+        values = gdf[columns].to_numpy(dtype=float)
+        gdf = gdf.drop(columns=columns)
+        gdf[name] = pd.Series(list(values), index=gdf.index, dtype=object)
+    return gdf
+
+
+def nom_pipes(settings):
+    """Build a nominal pipe table from settings.
+
+    Returns a DataFrame indexed by DN with properties.
+    """
+    df = pd.DataFrame(
+        index=settings.piping.dns,
+        data=np.array([
+            settings.piping.inner,
+            settings.piping.outer,
+            settings.piping.jacket,
+            settings.piping.cost,
+        ]).T,
+        columns=["inner", "outer", "jacket", "cost"],
+    )
+    return df
+
+def flatten_array_columns(
+    gdf: gpd.GeoDataFrame, columns: list[str]
+) -> gpd.GeoDataFrame:
+    """
+    Expands columns holding one array per row into one column per array element
+    (e.g. q_snk -> q_snk_0, q_snk_1, ...), since GIS formats have no array type.
+
+    Parameters
+    ----------
+    gdf : gpd.GeoDataFrame
+        GeoDataFrame with array-valued columns of equal length per row.
+    columns : list[str]
+        Names of the array-valued columns.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        Copy of gdf with the array columns expanded.
+    """
+    parts = [gdf.drop(columns=columns)]
+    for col in columns:
+        values = np.vstack(gdf[col].to_numpy())
+        parts.append(
+            pd.DataFrame(
+                values,
+                index=gdf.index,
+                columns=[f"{col}_{t}" for t in range(values.shape[1])],
+            )
+        )
+    return gpd.GeoDataFrame(pd.concat(parts, axis=1), geometry=gdf.geometry.name)
+

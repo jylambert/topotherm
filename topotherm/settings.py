@@ -30,13 +30,16 @@ class Ground(BaseModel, extra="forbid"):
     thermal_conductivity: float = Field(
         default=1.2, gt=0, description="Thermal conductivity of the ground"
     )
+    temperature: float = Field(
+        default=10, gt=-5, description="Mean undisturbed ground temperature at pipe depth in °C"
+    )
 
 
 class Temperatures(BaseModel, extra="forbid"):
     """Temperatures for the linearization of piping, calculation of
     postprocessing."""
 
-    ambient: float = Field(20, description="Ambient temperature in °C")
+    ambient: float = Field(-20, description="Ambient temperature in °C")
     supply: float = Field(70, description="Supply temperature in °C")
     return_: float = Field(55, description="Return temperature in °C")
 
@@ -106,7 +109,7 @@ class Piping(BaseModel, extra="forbid"):
     depth: float = Field(
         2,
         gt=0.99,
-        description="Depth of buried steel pipes in m (measured from surface to outer)",
+        description="Laying depth of buried pipes in m (measured from surface to pipe axis)"
     )
 
     def sort_diameters(self):

@@ -9,90 +9,44 @@ import numpy as np
 from scipy import stats
 from scipy.optimize import root
 
-from topotherm.settings import Settings
-
-
-def determine_feed_line_temp(
-    ambient_temperature: float,
-    temp_sup_high: float,
-    temp_sup_low: float,
-    temp_turn_high: float,
-    temp_turn_low: float,
-) -> float:
-    """
-    Calculate the supply temperature of the grid according to the outdoor temperature using linear interpolation between the threshold points.
-
-    Parameters
-    ----------
-    ambient_temperature : float
-        Ambient temperature (°C).
-    temp_sup_high : float
-        Supply temperature high threshold (°C).
-    temp_sup_low : float
-        Supply temperature low threshold (°C).
-    temp_turn_high : float
-        Threshold for high temperature (°C).
-    temp_turn_low : float
-        Threshold for low temperature (°C).
-
-    Returns
-    -------
-    float
-        Supply temperature of the grid (°C).
-
-    Examples
-    --------
-    >>> determine_feed_line_temp(0, 90, 60, 10, -10)
-    75.0
-
-    >>> determine_feed_line_temp(-15, 90, 60, 10, -10)
-    90.0
-
-    >>> determine_feed_line_temp(20, 90, 60, 10, -10)
-    60.0
-    """
-
-    if ambient_temperature < temp_turn_high:
-        temp_supply = temp_sup_high
-    elif (ambient_temperature >= temp_turn_high) & (
-        ambient_temperature <= temp_turn_low
-    ):
-        temp_supply = temp_sup_high - (
-            (ambient_temperature - temp_turn_high) / (temp_turn_low - temp_turn_high)
-        ) * (temp_sup_high - temp_sup_low)
-    else:
-        temp_supply = temp_sup_low
-    return temp_supply
+from topotherm.settings import Settings, Water
 
 
 def max_flow_velocity(
     diameter: float,
     roughness: float,
     max_spec_pressure_loss: float,
-    water_parameters: Settings,
+    water_parameters: Water,
     vel_init: float = 0.5,
-) -> float:
+) -> np.ndarray:
     """
     Calculate the maximal flow velocity in a pipe based on the maximal
-    specific pressure loss. All inputs must be non-negative real numbers.
+    specific pressure loss (Darcy-Weisbach with Haaland friction factor).
+    All inputs must be non-negative real numbers.
 
     Parameters
     ----------
     diameter : float
-        Diameter of the pipe (m).
+        Inner diameter of the pipe (m).
     roughness : float
         Roughness of the pipe (m).
     max_spec_pressure_loss : float
         Maximal specific pressure loss (Pa/m).
-    water_parameters : Settings
-        Water parameters instance.
+    water_parameters : Water
+        Water properties (density, dynamic viscosity).
     vel_init : float, optional
-        Initial velocity (m/s).
+        Initial guess for the velocity (m/s).
 
     Returns
     -------
-    float
-        Maximal flow velocity (m/s).
+    np.ndarray
+        Maximal flow velocity (m/s) as an array of shape (1,); use ``.item()``
+        for a float.
+
+    Raises
+    ------
+    ValueError
+        If the solver does not converge.
     """
 
     def vel_calculation(var):
@@ -167,7 +121,7 @@ def pipe_power(
         Heat flow in the pipe (W).
     Examples
     --------
-    >>> pipe_capacity(mass_flow=2.0,
+    >>> pipe_power(mass_flow=2.0,
     ...               temperature_supply=80,
     ...               temperature_return=60,
     ...               cp_water=4180)
@@ -177,61 +131,32 @@ def pipe_power(
     return p
 
 
-# this function is it ok?
-def capacity_to_diameter(
-    thermal_power: float,
-    temperature_supply: float,
-    temperature_return: float,
-    cp_water: float,
-) -> float:
-    """
-    Calculate the diameter of the pipe according to the heat flow.
-
-    Parameters
-    ----------
-    thermal_power : float
-        Heat power in the pipe (W).
-    temperature_supply : float
-        Supply temperature (°C or K).
-    temperature_return : float
-        Return temperature (°C or K).
-    cp_water : float
-        Specific heat capacity of water (J/kg·K).
-
-    Returns
-    -------
-    float
-        Diameter of the pipe (m).
-    """
-    d = thermal_power / (cp_water * (temperature_supply - temperature_return))
-    return d
-
-
 def thermal_resistance(
     diameter: float, diameter_ratio: float, depth: float, settings: Settings
 ) -> float:
     """
-    Calculate the thermal resistance of a pipe.
+    Calculate the linear heat transfer coefficient of a buried single pipe,
+    neglecting the mutual influence of supply and return pipes.
 
     References
     ----------
-    Planungshandbuch Fernwärme Version 1.3 (2021).
+    Handbook on Planning of District Heating Networks, ch. 7.1.2 (2020).
 
     Parameters
     ----------
     diameter : float
-        Diameter of the pipe (m).
+        Outer diameter of the steel pipe (m).
     diameter_ratio : float
-        Outer diameter divided by inner diameter (-).
+        Jacket diameter divided by outer steel pipe diameter (-).
     depth : float
-        Depth below ground level (m).
+        Laying depth, from ground surface to pipe axis (m).
     settings : Settings
         Settings instance.
 
     Returns
     -------
     float
-        Thermal resistance of the pipe (m·K/W).
+        Linear heat transfer coefficient of the pipe (W/(m·K)).
     """
     outer_diameter = diameter * diameter_ratio
     thermal_resistance_ground = (
@@ -247,48 +172,53 @@ def thermal_resistance(
 
 
 def heat_loss_pipe(
-    temperature_in: float, thermal_resistance_pipe: float, ambient_temperature: float
+    temperature_in: float, heat_transfer_coefficient: float, ground_temperature: float
 ) -> float:
     """
-    Calculate the heat loss of a pipe.
+    Calculate the heat loss of a buried pipe per meter.
 
     Parameters
     ----------
     temperature_in : float
-        Temperature in the pipe (°C or K).
-    thermal_resistance_pipe : float
-        Thermal resistance of the pipe (m·K/W).
-    ambient_temperature : float
-        Ambient temperature (°C or K).
+        Medium temperature in the pipe (°C or K).
+    heat_transfer_coefficient : float
+        Linear heat transfer coefficient of the pipe (W/(m·K)), see
+        ``thermal_resistance``.
+    ground_temperature : float
+        Mean undisturbed ground temperature (°C or K).
 
     Returns
     -------
     float
-        Heat loss of the pipe (W).
+        Heat loss of the pipe (W/m).
     """
-    temp_diff_in = temperature_in - ambient_temperature
-    losses = thermal_resistance_pipe * temp_diff_in
 
-    return losses
+    return heat_transfer_coefficient * (temperature_in - ground_temperature)
 
 
 def calc_power_flow(
     settings: Settings,
 ) -> dict:
-    """Calculate maximum allowable power flow though a pipe given defined
-    boundary conditions. Needs an inner diameter, allowable pressure drop per m,
-    temperature gradient between supply and return, and material properties of
-    piping and water.
+    """Calculate the maximal power flow through each pipe diameter for the
+    allowable specific pressure loss, the supply/return temperature difference
+    and the material properties of piping and water.
 
     Parameters
     ----------
-    settings: Settings
+    settings : Settings
         settings object detailing all necessary boundary conditions
 
     Returns
     -------
     dict
-        dict containing the maximal flow velocity, mass flow and power flow.
+        Dictionary with:
+
+        - ``velocity_max`` : np.ndarray
+            Maximal flow velocity of each pipe (m/s).
+        - ``mass_flow_max`` : np.ndarray
+            Maximal mass flow of each pipe (kg/s).
+        - ``power_flow_max`` : np.ndarray
+            Maximal thermal power of each pipe (W).
     """
     r = {}  # results of the regression
 
@@ -317,43 +247,65 @@ def calc_power_flow(
     return r
 
 
-def regression_thermal_capacity(settings: Settings) -> dict:
+def regression_thermal_capacity(
+    settings: Settings,
+    thermal_capacity: np.ndarray,
+    idx_min: int | None = None,
+    idx_max: int | None = None,
+) -> Tuple[float, float]:
     """
-    Calculate the regression factors for the linearization of the thermal
-    capacity of the pipes. This is the first step in the thermo-hydraulic
-    precalculation of the district heating network.
+    Calculate the regression factors for the linearization of the pipe
+    investment costs as a function of their maximal thermal capacity.
+
+    The regression is restricted to the pipe diameters between ``idx_min`` and
+    ``idx_max`` (both inclusive).
 
     Parameters
     ----------
     settings : Settings
-        topotherm.settings.Settings object with all relevant parameters.
+        topotherm.settings.Settings object with the pipe costs.
+    thermal_capacity : np.ndarray
+        Maximal thermal power per pipe diameter (W), e.g. ``power_flow_max``
+        from ``calc_power_flow``.
+    idx_min : int, optional
+        Index of the first (smallest) diameter included in the regression.
+        Defaults to 0.
+    idx_max : int, optional
+        Index of the last (largest) diameter included in the regression
+        (inclusive). Defaults to the last diameter.
 
     Returns
     -------
-    dict
-        Regression factors for the linearization (€/m).
+    tuple of float
+        Slope ``a`` (€/(m·kW)) and intercept ``b`` (€/m).
     """
-    r = calc_power_flow(settings)
-    # calc. linear regression for the given boundary conditions
-    regression = stats.linregress(
-        r["power_flow_max"] / 1000, np.array(settings.piping.cost)
-    )
 
-    r["a"] = np.round(regression.slope, 8)
-    r["b"] = np.round(regression.intercept, 4)
-    r["r2"] = regression.rvalue**2
+    n = len(thermal_capacity)
+    idx_min = 0 if idx_min is None else idx_min
+    idx_max = n - 1 if idx_max is None else idx_max
 
-    # Determine maximal power flow  in kw
-    r["power_flow_max_kW"] = np.round(r["power_flow_max"] / 1000, 3)
+    if not (0 <= idx_min < idx_max < n):
+        raise ValueError(
+            f"Invalid regression range: need 0 <= idx_min < idx_max < {n}, "
+            f"got idx_min={idx_min}, idx_max={idx_max}."
+        )
 
-    # Part load according to outdoor temperature and feed line temperature
-    # @TODO: refactor this
-    r["power_flow_max_partload"] = 1
-    return r
+    # restrict the regression to the selected set of diameters
+    sel = slice(idx_min, idx_max + 1)
+    power_kw = thermal_capacity[sel] / 1000
+    cost = np.array(settings.piping.cost)[sel]
+
+    regression = stats.linregress(power_kw, cost)
+
+    a = np.round(regression.slope, 8)
+    b = np.round(regression.intercept, 4)
+
+    return a, b
 
 
 def calc_heat_loss(settings: Settings) -> dict:
-    """Calculate the heat losses at the design point conditions of a given pipe.
+    """Calculate the heat losses of each pipe diameter at design conditions
+    (supply temperature against ground temperature).
 
     Parameters
     ----------
@@ -363,9 +315,14 @@ def calc_heat_loss(settings: Settings) -> dict:
     Returns
     -------
     dict
-        dictionary with the ratio of jacket diameter to outer steel pipe diamater,
-        the supply and ambient temperatures, the thermal resitances of soil and
-        insulation materials, and the total heat heat losses in W
+        Dictionary with:
+
+        - ``ratio`` : np.ndarray
+            Jacket diameter divided by outer steel pipe diameter (-).
+        - ``thermal_resistance`` : np.ndarray
+            Linear heat transfer coefficient of each pipe (W/(m·K)).
+        - ``heat_loss`` : np.ndarray
+            Heat loss of each pipe (W/m).
     """
     r = {}
 
@@ -377,53 +334,79 @@ def calc_heat_loss(settings: Settings) -> dict:
     r["heat_loss"] = heat_loss_pipe(
         settings.temperatures.supply,
         r["thermal_resistance"],
-        settings.temperatures.ambient,
+        settings.ground.temperature,
     )
     return r
 
 
-def regression_heat_losses(settings: Settings, thermal_capacity: dict) -> dict:
+def regression_heat_losses(
+    thermal_capacity: np.ndarray,
+    heat_loss: np.ndarray,
+    idx_min: int | None = None,
+    idx_max: int | None = None,
+) -> Tuple[float, float]:
     """
     Calculate the regression factors for the linearization of the heat losses
-    of the pipes, based on the calculated thermal capacities
-    (see ``regression_thermal_capacity``).
+    of the pipes as a function of their maximal thermal capacity.
+
+    The regression is restricted to the pipe diameters between ``idx_min`` and
+    ``idx_max`` (both inclusive).
 
     Parameters
     ----------
-    settings : Settings
-        Settings instance.
-    thermal_capacity : dict
-        Thermal capacity regression factors.
+    thermal_capacity : np.ndarray
+        Maximal thermal power per pipe diameter (W), e.g. ``power_flow_max``
+        from ``calc_power_flow``.
+    heat_loss : np.ndarray
+        Heat loss per pipe diameter at design conditions (W/m), e.g.
+        ``heat_loss`` from ``calc_heat_loss``.
+    idx_min : int, optional
+        Index of the first (smallest) diameter included in the regression.
+        Defaults to 0.
+    idx_max : int, optional
+        Index of the last (largest) diameter included in the regression
+        (inclusive). Defaults to the last diameter.
 
     Returns
     -------
-    dict
-        Regression factors for the linearization of the heat losses of the pipes.
+    tuple of float
+        Slope ``a`` (kW/m per kW) and intercept ``b`` (kW/m).
     """
 
-    r = calc_heat_loss(settings)
-    maximal_power = thermal_capacity["power_flow_max"]
+    n = len(thermal_capacity)
+    idx_min = 0 if idx_min is None else idx_min
+    idx_max = n - 1 if idx_max is None else idx_max
 
-    regression = stats.linregress(maximal_power / 1000, r["heat_loss"] / 1000)
-    r["b"] = np.round(regression.intercept, 6)
-    r["a"] = np.round(regression.slope, 10)
-    r["r2"] = regression.rvalue**2
-    r["heat_loss"] = r["heat_loss"] / 1000  # in kW
+    if not (0 <= idx_min < idx_max < n):
+        raise ValueError(
+            f"Invalid regression range: need 0 <= idx_min < idx_max < {n}, "
+            f"got idx_min={idx_min}, idx_max={idx_max}."
+        )
 
-    return r
+    # restrict the regression to the selected set of diameters
+    sel = slice(idx_min, idx_max + 1)
+    power_kw = thermal_capacity[sel] / 1000
+
+    regression = stats.linregress(power_kw, heat_loss[sel] / 1000)
+
+    a = np.round(regression.slope, 10)
+    b = np.round(regression.intercept, 6)
+
+    return a, b
 
 
 def diameter_and_velocity(
     v: Tuple[float, float], mass_lin: float, settings: Settings
-) -> Tuple[float, float]:
+) -> list[float]:
     """
-    Equations for calculating the diameter and velocity of a pipe based on
-    mass flow and power of the pipes
+    Residuals of the system of equations for the velocity and diameter of a
+    pipe carrying a given mass flow at the maximal specific pressure loss.
+    Used as the objective for ``scipy.optimize.root``.
 
     Parameters
     ----------
     v : tuple of float
-        Tuple containing the velocity and diameter (``(velocity, diameter)``).
+        Current guess ``(velocity, diameter)`` in (m/s, m).
     mass_lin : float
         Mass flow of the pipe (kg/s).
     settings : Settings
@@ -431,26 +414,25 @@ def diameter_and_velocity(
 
     Returns
     -------
-    tuple of float
-        Tuple containing:
+    list of float
+        Residuals ``[eq1, eq2]``:
 
-        - ``velocity`` : float
-            Calculated velocity of the pipe (m/s).
-        - ``diameter`` : float
-            Calculated diameter of the pipe (m).
+        - ``eq1`` : pressure-loss condition (Darcy-Weisbach with Haaland
+          friction factor) (m/s).
+        - ``eq2`` : mass-flow continuity (kg/s).
     """
     vel, d = v
     reynolds = (settings.water.density * vel * d) / settings.water.dynamic_viscosity
-    # friction factor
+    # friction factor (Haaland)
     f = (
         -1.8
         * np.log10((settings.piping.roughness / (3.7 * d)) ** 1.11 + 6.9 / reynolds)
     ) ** -2
-    # eq. for diameter
+    # pressure-loss condition
     eq1 = vel - np.sqrt(
         (2 * settings.piping.max_pr_loss * d) / (f * settings.water.density)
     )
-    # eq. for velocity
+    # mass-flow continuity
     eq2 = mass_lin - settings.water.density * vel * (np.pi / 4) * d**2
     return [eq1, eq2]
 
@@ -461,11 +443,13 @@ def calculate_hydraulics_from_power(
     """
     Calculate mass flow, diameter, and velocity for each pipe given the
     installed thermal power and the supply/return temperatures from ``settings``.
+    The diameter is the continuous one at which the maximal specific pressure
+    loss is reached.
 
     Parameters
     ----------
     power : np.ndarray
-        Installed thermal power for each pipe.
+        Installed thermal power for each pipe (kW).
     settings : Settings
         Settings object containing temperature setpoints and water properties.
 
@@ -477,9 +461,10 @@ def calculate_hydraulics_from_power(
         - ``mass_flow`` : np.ndarray
             Mass flow for each pipe (kg/s).
         - ``diameter`` : np.ndarray
-            Pipe diameter (m).
+            Inner pipe diameter (m); NaN where the solver did not converge
+            (e.g. zero power).
         - ``velocity`` : np.ndarray
-            Flow velocity (m/s).
+            Flow velocity (m/s); NaN where the solver did not converge.
     """
 
     delta_t = settings.temperatures.supply - settings.temperatures.return_
@@ -499,3 +484,22 @@ def calculate_hydraulics_from_power(
     vel, d = results.T
 
     return m_dot, d, vel
+
+
+def u_value(u_linear, diameter):
+    """Convert a linear heat transfer coefficient to an area-related U-value.
+
+    Parameters
+    ----------
+    u_linear : np.ndarray
+        Linear heat transfer coefficient in W/(m·K), see ``thermal_resistance``.
+    diameter : np.ndarray
+        Diameter of the reference surface in m (e.g. inner diameter for a
+        U-value referenced to the inner surface).
+
+    Returns
+    -------
+    np.ndarray
+        U-value in W/(m²·K), referenced to the surface of ``diameter``.
+    """
+    return u_linear / (np.pi * diameter)

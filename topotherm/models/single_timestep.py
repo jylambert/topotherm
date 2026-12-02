@@ -1,7 +1,6 @@
 """
 This module contains the optimization models for the single-timestep
 district heating network design.
-
 """
 
 import numpy as np
@@ -14,15 +13,12 @@ from topotherm.settings import Economics, Settings
 def create(
     matrices: dict,
     sets: dict,
+    p_max_pipe_const,
+    regression_inst: dict,
+    regression_losses: dict,
     economics: Economics = Settings().economics,
     optimization_mode: str = "forced",
-    regression_inst: dict = {
-        "power_flow_max_kW": np.array([6.9e04]),
-        "a": 0.018377,
-        "b": 567.335,
-        "power_flow_max_partload": 1,
-    },
-    regression_losses: dict = {"a": 4.348e-07, "b": 0.02189},
+
 ):
     """
     Create the optimization model for the thermo-hydraulic coupled with
@@ -32,7 +28,7 @@ def create(
     ----------
     matrices : dict
         Dictionary with the matrices of the district heating network with keys
-        ``a_i``, ``a_p``, ``a_c``, ``l_i``, ``position``, ``q_c``.
+        ``a_i``, ``a_src``, ``a_snk``, ``l_i``, ``position``, ``q_snk``.
     sets : dict
         Dictionary with the sets for the optimization, obtained from ``matrices``.
     regression_inst : dict
@@ -56,15 +52,18 @@ def create(
             "Optimization mode %s not implemented" % optimization_mode
         )
     if optimization_mode == "sensitivity":
-        if "q_c_tot" not in sets.keys():
+        if "q_snk_tot" not in sets.keys():
             raise ValueError(
-                "total amount of heat demand to cover q_c_tot needs" " to be defined"
+                "total amount of heat demand to cover q_snk_tot needs"
+                " to be defined"
             )
+
     # Initialize model
     mdl = pyo.ConcreteModel()
-
-    # Big-M-Constraint for pipes
-    p_max_pipe_const = float(regression_inst["power_flow_max_kW"].max())
+    mdl.matrices = matrices
+    mdl.economics = economics
+    mdl.sets = sets
+    mdl.optimization_mode = optimization_mode
 
     # Define index sets
     mdl.set_n_i = pyo.Set(
@@ -72,10 +71,10 @@ def create(
         doc="Number of pipe connections supply/return line",
     )
     mdl.set_n_p = pyo.Set(
-        initialize=range(sets["a_p_shape"][1]), doc="Number of producers"
+        initialize=range(sets["a_src_shape"][1]), doc="Number of producers"
     )
     mdl.set_n_c = pyo.Set(
-        initialize=range(sets["a_c_shape"][1]), doc="Number of consumers"
+        initialize=range(sets["a_snk_shape"][1]), doc="Number of consumers"
     )
     mdl.set_n = pyo.Set(
         initialize=range(sets["a_i_shape"][0]), doc="Nodes in supply/return line"
@@ -84,10 +83,10 @@ def create(
     mdl.dirs = pyo.Set(initialize=["ij", "ji"], doc="Set of pipe directions.")
     mdl.flow = pyo.Set(initialize=["in", "out"], doc="Flow direction in the pipe")
     mdl.set_con_ij = pyo.Set(
-        initialize=sets["connection_c_ij"], doc="Pipes with consumer in direction ij"
+        initialize=sets["connection_snk_ij"], doc="Pipes with consumer in direction ij"
     )
     mdl.set_con_ji = pyo.Set(
-        initialize=sets["connection_c_ji"], doc="Pipes with consumer in direction ji"
+        initialize=sets["connection_snk_ji"], doc="Pipes with consumer in direction ji"
     )
 
     mdl.consumer_edges = pyo.Set(
@@ -97,19 +96,19 @@ def create(
                 np.where(
                     (
                         matrices["a_i"][
-                            np.where(matrices["a_c"][:, i] == 1)[0].item(), :
+                            np.where(matrices["a_snk"][:, i] == 1)[0].item(), :
                         ]
                         == 1
                     )
                     | (
                         matrices["a_i"][
-                            np.where(matrices["a_c"][:, i] == 1)[0].item(), :
+                            np.where(matrices["a_snk"][:, i] == 1)[0].item(), :
                         ]
                         == -1
                     )
                 )[0].item(),
             )
-            for i in range(sets["a_c_shape"][1])
+            for i in range(sets["a_snk_shape"][1])
         ],
         dimen=2,
         doc="Assign to each consumer the corresponding pipe",
@@ -119,39 +118,51 @@ def create(
         initialize=[
             np.where(
                 (
-                    matrices["a_i"][np.where(matrices["a_c"][:, i] == 1)[0].item(), :]
+                    matrices["a_i"][np.where(matrices["a_snk"][:, i] == 1)[0].item(), :]
                     == 1
                 )
                 | (
-                    matrices["a_i"][np.where(matrices["a_c"][:, i] == 1)[0].item(), :]
+                    matrices["a_i"][np.where(matrices["a_snk"][:, i] == 1)[0].item(), :]
                     == -1
                 )
             )[0].item()
-            for i in range(sets["a_c_shape"][1])
+            for i in range(sets["a_snk_shape"][1])
         ]
+    )
+
+    # Define parameters
+    mdl.annuity_pipes = annuity(economics.pipes_c_irr, economics.pipes_lifetime)
+
+    def _annuity_rule(m, p):
+        return annuity(
+            rate=economics.source_c_irr[p],
+            lifetime=economics.source_lifetime[p])
+
+    mdl.annuity_src = pyo.Param(
+        mdl.set_n_p,
+        initialize=_annuity_rule,
+        within=pyo.NonNegativeReals,
+        doc="Source-side annuity factor [-]",
     )
 
     # Define the combined set for pipes with consumers in both directions
     mdl.cons = pyo.Set(
-        initialize=[("ij", edge) for edge in sets["connection_c_ij"]]
-        + [("ji", edge) for edge in sets["connection_c_ji"]],
+        initialize=[("ij", edge) for edge in sets["connection_snk_ij"]]
+        + [("ji", edge) for edge in sets["connection_snk_ji"]],
         dimen=2,
         doc="Pipes with consumer in both directions",
     )
 
     # Define variables
-    pipe_power = {
-        "bounds": (0, p_max_pipe_const),
-        "domain": pyo.NonNegativeReals,
-        "initialize": p_max_pipe_const,
-    }
     mdl.P = pyo.Var(
         mdl.dirs,
         mdl.flow,
         mdl.set_n_i,
         mdl.set_t,
+        domain= pyo.NonNegativeReals,
+        initialize= lambda m, d, i, j, t: p_max_pipe_const[j],
+        bounds= lambda m, d, i, j, t: (0, p_max_pipe_const[j]),
         doc="Heat power at the pipes",
-        **pipe_power,
     )
 
     # Building decisions of a pipe
@@ -212,20 +223,20 @@ def create(
         node_to_pipe = sum(
             m.P["ij", "in", k, t] - m.P["ji", "out", k, t] for k in sets["a_i_out"][j]
         )
-        sources = sum(-m.P_source[k, t] for k in sets["a_p_in"][j])
+        sources = sum(-m.P_source[k, t] for k in sets["a_src_in"][j])
         sink = 0
         if len(sets["a_i_in"][j]) == 0 and len(sets["a_i_out"][j]) == 0:
             raise ValueError("Node %s is not connected. Check preprocessing." % j)
-        if optimization_mode == "forced":
-            sink = sum(matrices["q_c"][k, t] for k in sets["a_c_out"][j])
-        elif (optimization_mode == "economic") | (optimization_mode == "sensitivity"):
+        if mdl.optimization_mode == "forced":
+            sink = sum(matrices["q_snk"][k, t] for k in sets["a_snk_out"][j])
+        elif (mdl.optimization_mode == "economic") | (mdl.optimization_mode == "sensitivity"):
             sink = sum(
-                (m.lambda_["ij", sets["a_i_in"][j][0]]) * matrices["q_c"][k, t]
-                for k in sets["a_c_out"][j]
+                (m.lambda_["ij", sets["a_i_in"][j][0]]) * matrices["q_snk"][k, t]
+                for k in sets["a_snk_out"][j]
                 if len(sets["a_i_in"][j]) > 0
             ) + sum(
-                (m.lambda_["ji", sets["a_i_out"][j][0]]) * matrices["q_c"][k, t]
-                for k in sets["a_c_out"][j]
+                (m.lambda_["ji", sets["a_i_out"][j][0]]) * matrices["q_snk"][k, t]
+                for k in sets["a_snk_out"][j]
                 if len(sets["a_i_out"][j]) > 0
             )
         expr = node_to_pipe + pipe_to_node + sources + sink == 0
@@ -247,8 +258,8 @@ def create(
         # flows into and out of pipe
         flows = m.P[d, "in", j, t] - m.P[d, "out", j, t]
         # thermal losses calculation
-        variable = regression_losses["a"] * m.P[d, "in", j, t]
-        fix = regression_losses["b"] * m.lambda_[d, j]
+        variable = regression_losses["a"][j] * m.P[d, "in", j, t]
+        fix = regression_losses["b"][j] * m.lambda_[d, j]
         return flows - (variable + fix) * matrices["l_i"][j] == 0
 
     mdl.cons_power_balance_pipe = pyo.Constraint(
@@ -260,7 +271,7 @@ def create(
     )
 
     def power_bigm_P(m, d, j, t):
-        lhs = m.P[d, "in", j, t] - p_max_pipe_const * m.lambda_[d, j]
+        lhs = m.P[d, "in", j, t] - p_max_pipe_const[j] * m.lambda_[d, j]
         rhs = 0
         return lhs <= rhs
 
@@ -273,10 +284,10 @@ def create(
     )
 
     def connection_to_consumer_eco(m, d, j):
-        return m.lambda_[d, j] <= sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j] <= sets[f"lambda_snk_{d}"][j]
 
     def connection_to_consumer_fcd(m, d, j):
-        return m.lambda_[d, j] == sets[f"lambda_c_{d}"][j]
+        return m.lambda_[d, j] == sets[f"lambda_snk_{d}"][j]
 
     if (optimization_mode == "economic") | (optimization_mode == "sensitivity"):
         msg_ = """Constraint if houses have their own connection-pipe
@@ -298,7 +309,20 @@ def create(
         mdl.set_n_i, rule=one_pipe, doc="Just one Direction for each pipe"
     )
 
-    # @TODO: Develop total energy conservation equation for the eco mode
+    mdl.is_built = pyo.Expression(
+        mdl.set_n_i,
+        rule=lambda m, j: (mdl.lambda_["ij", j] + mdl.lambda_["ji", j]),
+        doc="direction sum; 1 == pipe in use",
+    )
+
+    mdl.direction = pyo.Expression(
+        mdl.set_n_i,
+        mdl.set_t,
+        rule=lambda m, j, t: m.lambda_["ij", j] - m.lambda_["ji", j],
+        doc="Flow direction: 1 == ij, -1 == ji, 0 == not in use",
+    )
+
+    # TODO: Develop total energy conservation equation for the eco mode
     # (testing needed if beneficial)
     if optimization_mode == "forced":
 
@@ -310,7 +334,7 @@ def create(
             pipes_ji = sum(
                 m.P["ji", "in", k, t] - m.P["ji", "out", k, t] for k in m.set_n_i
             )
-            demand = sum(matrices["q_c"][k, t] for k in m.set_n_c)
+            demand = sum(matrices["q_snk"][k, t] for k in m.set_n_c)
             return sources - pipes_ij - pipes_ji - demand == 0
 
         mdl.cons_total_energy_cons = pyo.Constraint(
@@ -328,12 +352,12 @@ def create(
                     # nodes incoming in ij: a_i[:, j] == -1
                     neg_indices = np.where(matrices["a_i"][:, j] == -1)[0]
                     # consumer indices in ij directions at negative nodes
-                    sink_indices = np.where(matrices["a_c"][neg_indices, :][0] == 1)[0]
+                    sink_indices = np.where(matrices["a_snk"][neg_indices, :][0] == 1)[0]
 
                     energy_ij = (
                         m.lambda_["ij", j]
-                        * matrices["q_c"][sink_indices, t]
-                        * matrices["flh_sinks"][sink_indices, t]
+                        * matrices["q_snk"][sink_indices, t]
+                        * matrices["flh_snk"][sink_indices, t]
                     )
                     total += energy_ij
 
@@ -341,103 +365,96 @@ def create(
                 for j in mdl.set_con_ji:
                     # same in other direction, i.e., 1 instead of -1
                     pos_indices = np.where(matrices["a_i"][:, j] == 1)[0]
-                    sink_indices = np.where(matrices["a_c"][pos_indices, :][0] == 1)[0]
+                    sink_indices = np.where(matrices["a_snk"][pos_indices, :][0] == 1)[0]
 
                     energy_ji = (
                         m.lambda_["ji", j]
-                        * matrices["q_c"][sink_indices, t]
-                        * matrices["flh_sinks"][sink_indices, t]
+                        * matrices["q_snk"][sink_indices, t]
+                        * matrices["flh_snk"][sink_indices, t]
                     )
                     total += energy_ji
 
-            return total >= sets["q_c_tot"]
+            return total >= sets["q_snk_tot"]
+
 
         mdl.total_energy_qc = pyo.Constraint(rule=total_energy_qc)
 
-        def consecutive_optimizations(m, j):
-            """Force consistency between previous steps and the current one.
-            This forces to connect previously connected sinks."""
-            return (
-                sets["lambda_b_previous"][j] <= m.lambda_["ij", j] + m.lambda_["ji", j]
-            )
+        # ToDo reintroduce consecutive optimizations
+        #def consecutive_optimizations(m, j):
+        #    """Force consistency between previous steps and the current one.
+        #    This forces to connect previously connected sinks."""
+        #    return (
+        #        sets["lambda_b_previous"][j] <= m.lambda_["ij", j] + m.lambda_["ji", j]
+        #    )
 
-        mdl.consecutive_opt = pyo.Constraint(
-            mdl.consumer_edges_only, rule=consecutive_optimizations
-        )
+        #mdl.consecutive_opt = pyo.Constraint(
+        #    mdl.consumer_edges_only, rule=consecutive_optimizations
+        #)
 
-    mdl.revenue = pyo.Var(doc="Revenue", domain=pyo.NegativeReals)
-    mdl.revenue_constr = pyo.Constraint(
-        expr=mdl.revenue
-        == (
-            sum(
-                sum(
-                    sum(
-                        mdl.lambda_["ij", sets["a_i_in"][j].item()]
-                        * matrices["flh_sinks"][k, t]
-                        * matrices["q_c"][k, t]
-                        for k in sets["a_c_out"][j]
-                        if len(sets["a_i_in"][j]) > 0
-                    )
-                    + sum(
-                        (mdl.lambda_["ji", sets["a_i_out"][j].item()])
-                        * matrices["flh_sinks"][k, t]
-                        * matrices["q_c"][k, t]
-                        for k in sets["a_c_out"][j]
-                        if len(sets["a_i_out"][j]) > 0
-                    )
-                    for j in mdl.set_n
-                )
-                for t in mdl.set_t
-            )
-            * economics.heat_price
-            * (-1)
-        ),
-        doc="Revenue constraint",
-    )
+    # Changed this also into an expression and tried the new quicksum function
+    def revenue_rule(m):
+        total = 0
+        for t in m.set_t:
+            for j in m.set_n:
+                for k in sets["a_snk_out"][j]:
+                    if len(sets["a_i_in"][j]) > 0:
+                        total += (
+                                m.lambda_["ij", sets["a_i_in"][j].item()]
+                                * matrices["flh_snk"][k, t]
+                                * matrices["q_snk"][k, t]
+                        )
+                    if len(sets["a_i_out"][j]) > 0:
+                        total += (
+                                m.lambda_["ji", sets["a_i_out"][j].item()]
+                                * matrices["flh_snk"][k, t]
+                                * matrices["q_snk"][k, t]
+                        )
+        return -m.economics.heat_price * total
+    mdl.revenue = pyo.Expression(rule=revenue_rule, doc="Revenue")
 
-    mdl.opex_source = pyo.Var(doc="OPEX Source", domain=pyo.NonNegativeReals)
-    mdl.opex_source_constr = pyo.Constraint(
-        expr=mdl.opex_source
-        == sum(
-            sum(
-                mdl.P_source[k, t]
-                * economics.source_price[k][t]
-                * matrices["flh_sources"][k, t]
-                for k in mdl.set_n_p
-            )
+
+    # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
+    mdl.opex_source = pyo.Expression(
+        expr=pyo.quicksum(
+            mdl.P_source[k, t]
+            * economics.source_price[k][t]
+            * matrices["flh_src"][k, t]
             for t in mdl.set_t
-        ),
-        doc="OPEX Source constraint",
-    )
-
-    mdl.capex_pipes = pyo.Var(doc="CAPEX Pipe", domain=pyo.NonNegativeReals)
-
-    # CAREFUL HARDCODED FOR 0 TIME STEPS
-    def pipes_fix(k):
-        return (mdl.P["ij", "in", k, 0] + mdl.P["ji", "in", k, 0]) * regression_inst[
-            "a"
-        ]
-
-    def pipes_var(k):
-        return regression_inst["b"] * (mdl.lambda_["ij", k] + mdl.lambda_["ji", k])
-
-    mdl.capex_pipe_constr = pyo.Constraint(
-        expr=mdl.capex_pipes
-        == sum((pipes_fix(k) + pipes_var(k)) * matrices["l_i"][k] for k in mdl.set_n_i)
-        * annuity(economics.pipes_c_irr, economics.pipes_lifetime),
-        doc="CAPEX Pipe constraint",
-    )
-
-    mdl.capex_source = pyo.Var(doc="CAPEX Source", domain=pyo.NonNegativeReals)
-    mdl.capex_source_constr = pyo.Constraint(
-        expr=mdl.capex_source
-        == sum(
-            mdl.P_source_inst[k]
-            * economics.source_c_inv[k]
-            * annuity(economics.source_c_irr[k], economics.source_lifetime[k])
             for k in mdl.set_n_p
         ),
-        doc="CAPEX Source constraint",
+        doc="OPEX Source",
+    )
+
+    def pipe_cap(k):
+        return (mdl.P["ij", "in", k, 0] + mdl.P["ji", "in", k, 0])
+
+    # CAREFUL HARDCODED FOR 0 TIME STEPS
+    def pipe_var(k):
+        return pipe_cap(k) * regression_inst["a"][k] *  matrices["l_i"][k] * mdl.annuity_pipes
+
+    def pipe_fix(k):
+        return regression_inst["b"][k] * (mdl.lambda_["ij", k] + mdl.lambda_["ji", k]) * matrices["l_i"][k] * mdl.annuity_pipes
+
+    mdl.pipe_capacity = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_cap(k))
+    mdl.pipe_capex_var = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k))
+    mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
+
+    #Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
+    mdl.pipe_capex = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k))
+    # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
+    mdl.capex_pipes = pyo.Expression(
+        expr=pyo.quicksum(mdl.pipe_capex[k] for k in mdl.set_n_i),
+        doc="Total CAPEX of pipes",
+    )
+
+    mdl.capex_source = pyo.Expression(
+        expr=pyo.quicksum(
+            mdl.P_source_inst[k]
+            * mdl.economics.source_c_inv[k]
+            * mdl.annuity_src[k]
+            for k in mdl.set_n_p
+        ),
+        doc="CAPEX Source",
     )
 
     mdl.obj = pyo.Objective(
