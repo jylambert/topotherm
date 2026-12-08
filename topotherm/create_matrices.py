@@ -9,6 +9,9 @@ import pandas as pd
 
 from topotherm.validators import _timestep_columns
 
+__all__ = ["create_matrices_from_gdf"]
+
+
 def _require_columns(df: pd.DataFrame, required: set[str], name: str) -> None:
     """
     Validates that a DataFrame contains the required columns.

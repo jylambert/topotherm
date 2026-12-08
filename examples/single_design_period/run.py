@@ -20,7 +20,7 @@ OUTPUTPATH = Path(__file__).parent / "results" / "sts" / "forced"
 CONFIGPATH = Path(__file__).parent / "data" / "single_source.yaml"
 
 MODE = "forced"
-SOLVER = "scip"
+SOLVER = "highs"
 
 
 def main(

@@ -5,6 +5,8 @@ import networkx as nx
 import numpy as np
 from matplotlib.lines import Line2D
 
+__all__ = ["district", "plot_networkx"]
+
 
 def district(
     matrices: dict,

@@ -20,7 +20,7 @@ OUTPUTPATH = Path(__file__).parent / "results" / "mts" / "forced"
 CONFIGPATH = Path(__file__).parent / "data" / "multiple_source.yaml"
 
 MODE = "forced"
-SOLVER = "scip"
+SOLVER = "highs"
 F_SRC = 1.2  # upper limit for each heat source
 
 

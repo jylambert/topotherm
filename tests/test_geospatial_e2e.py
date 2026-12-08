@@ -22,7 +22,6 @@ from scipy.spatial import cKDTree
 
 from topotherm import geospatial as geo
 from topotherm.create_matrices import create_matrices_from_gdf
-from topotherm.validators import _timestep_columns
 
 CRS = "EPSG:25832"
 EPSG = 25832
@@ -130,11 +129,22 @@ def road_lines(case):
 
 
 def input_values(sinks):
-    ts = _timestep_columns(sinks.columns, "ts_") or ["ts"]
-    flh = _timestep_columns(sinks.columns, "flh_") or ["flh"]
+    ts = timestep_columns(sinks.columns, "ts_") or ["ts"]
+    flh = timestep_columns(sinks.columns, "flh_") or ["flh"]
     return (
         np.round(sinks[ts].to_numpy(dtype=float), 2),
         np.round(sinks[flh].to_numpy(dtype=float), 2),
+    )
+
+
+def timestep_columns(columns, prefix):
+    """Local stand-in for the private topotherm.validators._timestep_columns."""
+    return sorted(
+        col
+        for col in columns
+        if isinstance(col, str)
+        and col.startswith(prefix)
+        and col[len(prefix) :].isdecimal()
     )
 
 
@@ -161,8 +171,8 @@ def test_input_files(case):
     assert set(inputs["sinks"].geom_type) == {spec["sink_geom"]}
     assert set(inputs["sources"].geom_type) == {"Point"}
     sink_cols = inputs["sinks"].columns
-    assert len(_timestep_columns(sink_cols, "ts_")) == spec["n_steps"]
-    assert len(_timestep_columns(sink_cols, "flh_")) == spec["n_steps"]
+    assert len(timestep_columns(sink_cols, "ts_")) == spec["n_steps"]
+    assert len(timestep_columns(sink_cols, "flh_")) == spec["n_steps"]
 
 
 def test_no_warnings(case):

@@ -23,7 +23,7 @@ solver:
   time_limit: 15000
 
 economics:
-  source_c_inv: [530.]  # Investment costs for each source
+  source_c_inv: [530.]  # Specific investment cost per installed capacity in €/kW
   source_c_irr: [0.08]  # Interest rate for each source
   source_lifetime: [20]  # years for source investments
   source_price: [[30.44e-3]]  # Price for heat production at supply in €/kWh

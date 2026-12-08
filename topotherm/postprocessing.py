@@ -4,6 +4,14 @@ import pyomo.environ as pyo
 
 from topotherm.utils import model_to_df, flatten_array_columns
 
+__all__ = [
+    "EDGE_ARRAY_COLUMNS",
+    "NODE_ARRAY_COLUMNS",
+    "postprocess_edges",
+    "postprocess_nodes",
+    "save_results",
+]
+
 NODE_ARRAY_COLUMNS = [
     "q_snk", "flh_snk", "q_snk_built", "flh_snk_built", "flh_src_inst", "p_src",
 ]
@@ -62,20 +70,6 @@ def _values(component, index, steps=None) -> np.ndarray:
     -------
     np.ndarray
         Shape (len(index),) or, if steps is given, (len(index), len(steps)).
-    """
-    if steps is None:
-        return np.array([pyo.value(component[i]) for i in index], dtype=float)
-    return np.array(
-        [[pyo.value(component[i, t]) for t in steps] for i in index], dtype=float
-    )
-
-
-def _values(component, index, steps=None) -> np.ndarray:
-    """
-    Values of an indexed pyomo Var or Expression as an array.
-
-    Returns shape (len(index),) or, if steps is given, (len(index), len(steps))
-    for components indexed by (i, t).
     """
     if steps is None:
         return np.array([pyo.value(component[i]) for i in index], dtype=float)

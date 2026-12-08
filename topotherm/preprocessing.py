@@ -9,6 +9,8 @@ from topotherm.utils import nom_pipes
 from topotherm.hydraulic import (calc_power_flow, regression_thermal_capacity,
                                  calc_heat_loss, regression_heat_losses)
 
+__all__ = ["assign_pipe_parameters"]
+
 
 def assign_pipe_parameters(gdf_edges, settings):
     """

@@ -9,6 +9,18 @@ from typing import Any, List, Union
 import yaml
 from pydantic import BaseModel, Field, computed_field, field_validator
 
+__all__ = [
+    "Economics",
+    "Ground",
+    "PipeDiameter",
+    "Piping",
+    "Settings",
+    "Solver",
+    "Temperatures",
+    "Water",
+    "load",
+]
+
 
 class Water(BaseModel, extra="forbid"):
     """Water properties for the linearization of piping."""
@@ -51,7 +63,7 @@ class PipeDiameter(BaseModel, extra="forbid"):
     inner: float = Field(gt=0, description="Inner diameter in m")
     outer: float = Field(gt=0, description="Outer diameter of steel pipe in m")
     jacket: float = Field(gt=0, description="Outer diameter of the jacket pipe in m")
-    cost: float = Field(ge=0, description="Cost per meter")
+    cost: float = Field(ge=0, description="Specific pipe investment cost in €/m")
 
     @field_validator("outer")
     @classmethod
@@ -234,7 +246,7 @@ class Solver(BaseModel, extra="forbid"):
     """Solver properties for the optimization problem. Used for the
     optimization model."""
 
-    mip_gap: float = Field(1e-4, ge=0, description="MIP gap")
+    mip_gap: float = Field(1e-4, ge=0, description="MIP gap in -")
     time_limit: int = Field(
         10000, gt=0, description="Time limit for the optimization in seconds"
     )
@@ -248,14 +260,14 @@ class Economics(BaseModel, extra="forbid"):
 
     source_price: List[List[float]] = Field(
         default_factory=lambda: [[80e-3]],
-        description="Variable price for one kW of heat production at supply in €/kW",
+        description="Variable heat production cost at supply in €/kWh (multiplied by full-load hours)",
     )
     source_c_inv: List[float] = Field(
         default_factory=lambda: [0.0],
-        description="Investment costs for each source in €/kW",
+        description="Specific investment cost per installed source capacity in €/kW (annualized via annuity)",
     )
     source_c_irr: List[float] = Field(
-        default_factory=lambda: [0.08], description="Interest rate for sources"
+        default_factory=lambda: [0.08], description="Interest rate for sources in -"
     )
     source_lifetime: List[float] = Field(
         default_factory=lambda: [20.0],
@@ -270,8 +282,8 @@ class Economics(BaseModel, extra="forbid"):
         description="Minimum installed power for sources in kW",
     )
 
-    pipes_c_irr: float = Field(0.08, description="Interest rate for pipes")
-    heat_price: float = Field(120e-3, description="Selling price for heat in €/kW")
+    pipes_c_irr: float = Field(0.08, description="Interest rate for pipes in -")
+    heat_price: float = Field(120e-3, description="Selling price for heat in €/kWh (multiplied by full-load hours)")
     pipes_lifetime: float = Field(
         50.0, description="Lifetime for piping investments in years"
     )

@@ -161,3 +161,33 @@ Objective function:
 
 
 The forced expansion is modified for an economic expansion by eliminating the constraints of all sink connections and modifying the objective function with economic indicators, such as revenue maximization.
+
+Units and economic parameters
+-----------------------------
+
+Source of truth is ``topotherm.settings.Economics``. Power is in kW, energy
+(:math:`\dot{Q} \cdot \text{flh}`) in kWh, money in € or €/year:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Quantity
+     - Settings field / YAML key
+     - Unit
+     - Used as
+   * - Heat production cost
+     - ``economics.source_price``
+     - €/kWh
+     - ``P_source[k,t] * source_price[k][t] * flh_src[k,t]`` (OPEX)
+   * - Heat selling price
+     - ``economics.heat_price``
+     - €/kWh
+     - ``heat_price * q_snk * flh_snk`` (revenue)
+   * - Source investment cost
+     - ``economics.source_c_inv``
+     - €/kW_th
+     - ``P_source_inst[k] * source_c_inv[k] * annuity`` (CAPEX)
+   * - Pipe investment cost
+     - ``piping.diameters[].cost``
+     - €/m
+     - regression ``a_cost``, ``b_cost`` per metre, is annualized in the model
