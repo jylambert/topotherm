@@ -26,7 +26,7 @@ def create(matrices: dict) -> dict:
         - ``connection_snk_ij`` : Indices of sinks connected to the network in direction ``i -> j``.
         - ``lambda_snk_ij`` : Binary vector (1 where sinks are connected in direction ``i -> j``).
         - ``connection_snk_ji`` : Indices of sinks connected to the network in direction ``j -> i``.
-        - ``lambda_c_ji`` : Binary vector (1 where sinks are connected in direction ``j -> i``).
+        - ``lambda_snk_ji`` : Binary vector (1 where sinks are connected in direction ``j -> i``).
         - ``a_i_out`` : Dict mapping node index → array of outgoing pipe indices (``i -> j`` is ``+1``).
         - ``a_i_in`` : Dict mapping node index → array of incoming pipe indices (``i -> j`` incoming is ``-1``).
         - ``a_src_in`` : Dict mapping producer index → array of incoming pipe indices (``-1``).

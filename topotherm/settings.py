@@ -267,7 +267,7 @@ class Economics(BaseModel, extra="forbid"):
     )
     source_min_power: List[float] = Field(
         default_factory=lambda: [0],
-        description="Maximum installed power for sources in kW",
+        description="Minimum installed power for sources in kW",
     )
 
     pipes_c_irr: float = Field(0.08, description="Interest rate for pipes")

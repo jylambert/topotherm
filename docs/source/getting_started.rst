@@ -4,25 +4,26 @@ Getting Started
 Modeling Workflow
 -----------------
 
-topotherm has a generic modeling workflow. First, generate the input incidence
-matrices for the district with .parquet format. These can be optionally generated
-from gis files or pandas.DataFrames. Then, modify the boundary conditions and settings
-to the local district ones. Finally, the model is created, solved and postprocessed.
+topotherm has a generic modeling workflow. First, describe the district as
+nodes and edges, either as GeoPackage files or as geopandas.GeoDataFrames.
+Then, modify the boundary conditions and settings to the local district ones.
+Finally, the model is created, solved and postprocessed.
 
 Examples
 ---------
 
-Several examples are provided in the `./examples` folder. To run one of the provided example scripts, run::
+Several examples are provided in the `./examples` folder. To run one of the
+provided example scripts, run::
 
-    cd examples
-    python run_sts.py
+    cd examples/single_design_period
+    python optimization_sts.py
 
-There is also an example on how to calculate the thermo-hydraulic properties of pipes
-with the defined settings at::
+or for the multiple design period (time steps) version::
 
-    ./examples/one_producer/pipe_calculations.py
+    cd examples/multiple_design_periods
+    python optimization_mts.py
 
-Lastly, there are input incidence matrices for a small district heating network
-provided at::
+An example on how to generate the input nodes and edges (GeoPackage files) for
+a small district heating network from GIS files is provided at::
 
     ./examples/generating_inputs/

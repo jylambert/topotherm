@@ -43,7 +43,7 @@ An iterative calculation (using SciPy) is performed to determine the maximum vel
   
 After calculating the maximum speed the maximum flow rate can be calculated using :math:`\dot{m} = \rho \cdot v \cdot A` with the pipe's cross-sectional area A.
 
-To model the thermal behavior of an insulated pipe buried underground the temperature difference :math:`\Theta` between the water temperature in the pipe and the outside temperature is introduced:
+To model the thermal behavior of an insulated pipe buried underground the temperature difference :math:`\Theta` between the water temperature in the pipe and the undisturbed ground temperature at pipe depth (``ground.temperature``) is introduced:
 
 .. math:: 
  

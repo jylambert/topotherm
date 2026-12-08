@@ -5,6 +5,7 @@ water:
 
 ground:
   thermal_conductivity: 1.2
+  temperature: 10.  # mean undisturbed ground temperature at pipe depth (°C)
 
 temperatures:
   ambient: -20.

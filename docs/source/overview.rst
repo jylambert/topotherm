@@ -15,7 +15,7 @@ publication available at::
 Features
 ----------------
 
-* Import/export functions from GIS files, geopandas.GeoDataFrames and pandas.DataFrames.
+* Import functions from GIS files and geopandas.GeoDataFrames.
 * Thermo-hydraulic precalculation models for district heating pipes.
 * Single time-step topology and piping optimization.
     * Multiple time-steps version additionally includes operation with variable

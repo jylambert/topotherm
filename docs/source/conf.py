@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 project = "topotherm"
 copyright = "2025, Lambert, Jerry and Ceruti, Amedeo"
 author = "Jerry Lambert & Amedeo Ceruti"
-release = "0.6.0"
+release = "0.7.0"
 
 
 # -- General configuration ---------------------------------------------------

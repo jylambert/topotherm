@@ -28,7 +28,7 @@ def create(
     ----------
     matrices : dict
         Matrices of the district heating network with keys
-        ``a_i``, ``a_p``, ``a_c``, ``l_i``, ``positions``, ``q_c``.
+        ``a_i``, ``a_src``, ``a_snk``, ``l_i``, ``q_snk``, ``flh_snk``, ``flh_src``.
     sets : dict
         Sets for the optimization, obtained from ``matrices``.
     regression_inst : dict

@@ -37,7 +37,7 @@ publication available at:
 
 ### Features
 
-* Import/export functions from GIS files, geopandas.GeoDataFrames and pandas.DataFrames.
+* Import functions from GIS files and geopandas.GeoDataFrames.
 * Thermo-hydraulic precalculation models for district heating pipes.
 * Single time-step topology and piping optimization.
   * Multiple time-steps version additionally includes operation with variable
@@ -63,7 +63,7 @@ If you use topotherm, please cite:
 
 ### Requirements
 
-topotherm requires Python 3.10 or higher. We recommend using Anaconda or Mamba to
+topotherm requires Python 3.10 to 3.13. We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
 in the ``environment.yml`` file in the repository and the ``requirements.txt`` file
 for pip installations.
@@ -116,14 +116,21 @@ mamba install -c conda-forge pyscipopt
 
 ## Usage
 
-In general, the users need to generate the required input incidence matrices for the district they want to run.
-Some examples are provided in the examples folder. These can be a starting point for
-custom districts.
+A district is defined by GeoPackage files (nodes and edges) plus a YAML settings
+file. The scripts in the examples folder show the full workflow - reading the
+geodata, building the optimization model, solving, and postprocessing - and are
+the recommended starting point for custom districts:
 
 ```bash
-cd examples/one_producer
-python run_sts.py
+cd examples/single_design_period
+python optimization_sts.py    # single design period
+
+cd ../multiple_design_periods
+python optimization_mts.py    # multiple design periods
 ```
+
+The scripts default to the open-source SCIP solver (`pip install pyscipopt`);
+see [Solver](#solver) for the alternatives.
 
 ## Documentation
 

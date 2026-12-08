@@ -1,4 +1,4 @@
-"""Sone standard plotting functions for the district heating network."""
+"""Standard plotting functions for the district heating network."""
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -8,6 +8,7 @@ from matplotlib.lines import Line2D
 
 def district(
     matrices: dict,
+    gdf_nodes,
     diameter: list[float] = [0],
     isnot_init: bool = False,  # todo: drop to simplify the function
 ) -> plt.Figure:
@@ -20,10 +21,11 @@ def district(
         Matrices of the district heating network with keys:
 
         - ``a_i`` : Incidence matrix (rows: nodes, columns: edges).
-        - ``a_p`` : Adjacency matrix for the producers (rows: nodes, columns: supply IDs).
-        - ``a_c`` : Adjacency matrix for the consumers (rows: nodes, columns: consumer IDs).
+        - ``a_src`` : Adjacency matrix for the producers (rows: nodes, columns: supply IDs).
+        - ``a_snk`` : Adjacency matrix for the consumers (rows: nodes, columns: consumer IDs).
         - ``l_i`` : Length of edges.
-        - ``positions`` : ``(x, y)`` coordinates of the nodes in the network.
+    gdf_nodes : gpd.GeoDataFrame
+        Nodes of the network with point geometry, used as node positions.
     diameter : list of float, optional
         Inner diameter of the pipes. Default is ``[0]``.
     isnot_init : bool, optional
@@ -35,19 +37,20 @@ def district(
     matplotlib.figure.Figure
         Figure of the district heating network.
     """
+    positions = np.column_stack([gdf_nodes.geometry.x, gdf_nodes.geometry.y])
 
     G = nx.DiGraph()
     s = np.array([0, 0, 0])
 
     # Add the nodes to the graph
-    sums = matrices["a_c"].sum(axis=1)
-    prod = matrices["a_p"].T.sum(axis=0)
+    sums = matrices["a_snk"].sum(axis=1)
+    prod = matrices["a_src"].T.sum(axis=0)
     ges = sums + prod
 
     ges = ges.tolist()
     ges = np.array(ges).squeeze()
 
-    for q in range(matrices["a_c"].shape[0]):
+    for q in range(matrices["a_snk"].shape[0]):
         if ges[q] == 1:
             G.add_node(q, color="LightBlue", label="Consumer")
         elif ges[q] == 0:
@@ -81,12 +84,12 @@ def district(
     fig0, ax = plt.subplots(figsize=(2 * 90 * cm, 2 * 60 * cm), layout="constrained")
     if isnot_init:
         nx.draw_networkx_nodes(
-            G, matrices["positions"], node_color=node_colors, node_size=55, ax=ax
+            G, positions, node_color=node_colors, node_size=55, ax=ax
         )
         for edge in G.edges(data="weight"):
             nx.draw_networkx_edges(
                 G,
-                matrices["positions"],
+                positions,
                 edgelist=[edge],
                 width=edge[2],
                 ax=ax,
@@ -95,7 +98,7 @@ def district(
     else:
         nx.draw(
             G,
-            matrices["positions"],
+            positions,
             node_color=node_colors,
             node_size=55,
             with_labels=False,
