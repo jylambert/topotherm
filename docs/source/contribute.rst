@@ -31,7 +31,7 @@ Set up a development environment
 --------------------------------
 
 We recommend conda/mamba, but any virtual env works.
-# TODO check this
+
 .. code-block:: bash
 
    # clone your fork (or the main repo if you have push rights)
@@ -46,28 +46,25 @@ We recommend conda/mamba, but any virtual env works.
    pip install -e ".[dev,docs]"
 
    # (optional) install pre-commit hooks to auto-format/check on every commit
-   pip install pre-commit
+   # (pre-commit is already included in the `dev` extras)
    pre-commit install
 
 Coding style & conventions
 --------------------------
 
-- Python version: 3.10+ (match project config/CI)
+- Python version: 3.10–3.15 (3.13 recommended; match project config/CI)
 - Type hints: required in public APIs. Keep them descriptive.
 - Docstrings: NumPy-style (Sphinx is configured with ``napoleon``).
 - Imports: standard library → third-party → local; avoid unused imports.
-- Formatting/linting (recommended):
-  - `black` for code formatting
-  - `isort` for imports
-  - `ruff` (or `flake8`) for linting
+- Formatting/linting via ``ruff`` (lint + format), wired up in
+  ``.pre-commit-config.yaml``.
 
 If you enabled ``pre-commit``, these run automatically. Otherwise:
-# TODO check this
+
 .. code-block:: bash
 
-   ruff check .           # or: flake8
-   isort .
-   black .
+   ruff check .
+   ruff format --check .
 
 Run the test suite
 ------------------
@@ -81,10 +78,6 @@ We use ``pytest``. Always run tests locally before opening a PR.
 
    # run tests
    pytest
-
-   # (optional) coverage report
-   pytest --maxfail=1 --disable-warnings -q --cov=topotherm --cov-report=term-missing
-   # TODO CHECK THIS
 
 Add or update documentation
 ---------------------------
