@@ -4,7 +4,6 @@
 
 import numpy as np
 import pandas as pd
-import geopandas as gpd
 
 from topotherm.utils import nom_pipes
 from topotherm.hydraulic import (calc_power_flow, regression_thermal_capacity,
