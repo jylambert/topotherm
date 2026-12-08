@@ -43,7 +43,7 @@ publication available at:
   * Multiple time-steps version additionally includes operation with variable
   heating demands.
   * Greenfield optimization
-  * Existing network in development.
+  * Existing network available as closed source for now [8. December 2026]. Contact the development team at <mailto:info@topotherm.com> for further information.
 * Forced and economic expansion of the district heating network to consumers.
 * Supports all solvers of pyomo
 * Plotting functions included
@@ -122,10 +122,10 @@ the recommended starting point for custom districts:
 
 ```bash
 cd examples/single_design_period
-python optimization_sts.py    # single design period
+python run.py    # single design period, forced build-out
 
 cd ../multiple_design_periods
-python optimization_mts.py    # multiple design periods
+python run.py    # multiple design periods
 ```
 
 The scripts default to the open-source SCIP solver (`pip install pyscipopt`);

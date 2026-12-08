@@ -16,12 +16,12 @@ Several examples are provided in the `./examples` folder. To run one of the
 provided example scripts, run::
 
     cd examples/single_design_period
-    python optimization_sts.py
+    python run.py
 
 or for the multiple design period (time steps) version::
 
     cd examples/multiple_design_periods
-    python optimization_mts.py
+    python run.py
 
 An example on how to generate the input nodes and edges (GeoPackage files) for
 a small district heating network from GIS files is provided at::
