@@ -161,6 +161,8 @@ sphinx-build -b html docs/source docs/build/html
 
 Pull requests and any feedback regarding the code are very welcome. For major
 changes, please open an issue first to discuss what you would like to change.
+See CONTRIBUTING.md and the official documentation for additional
+information.
 
 ## Tests
 
