@@ -40,14 +40,16 @@ def create(matrices: dict) -> dict:
     s["a_src_shape"] = np.shape(matrices["a_src"])
     s["a_snk_shape"] = np.shape(matrices["a_snk"])
 
-    # where sinks are connected to the network
+    # where sinks are connected to the network; plain Python ints so that the
+    # values are safe as pyomo Set members / indices (pyomo >= 6.11 refuses to
+    # serialize numpy scalars in ComponentUIDs)
     sinks = np.where(matrices["a_snk"].sum(axis=1) == 1)[0]
 
-    s["connection_snk_ij"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == -1)[0]
+    s["connection_snk_ij"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == -1)[0].tolist()
     s["lambda_snk_ij"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ij"][s["connection_snk_ij"]] = 1
 
-    s["connection_snk_ji"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == 1)[0]
+    s["connection_snk_ji"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == 1)[0].tolist()
     s["lambda_snk_ji"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ji"][s["connection_snk_ji"]] = 1
 

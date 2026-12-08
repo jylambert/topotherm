@@ -107,7 +107,7 @@ def create(
     )
 
     mdl.forced_edges = pyo.Set(
-        initialize=np.concatenate([sets["connection_snk_ij"], sets["connection_snk_ji"]]),
+        initialize=list(sets["connection_snk_ij"]) + list(sets["connection_snk_ji"]),
         doc="Pipes with a consumer in direction ij or ji",
     )
 

@@ -7,8 +7,7 @@ Requirements
 
 topotherm requires Python 3.10 or higher. We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
-in the ``environment.yml`` file in the repository and the 
-``requirements.txt`` file for pip installations.
+in the ``environment.yml`` file in the repository.
 
 ----------------
 Get the Code
