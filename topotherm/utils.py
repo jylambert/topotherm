@@ -8,16 +8,6 @@ import geopandas as gpd
 import pyomo.environ as pyo
 from pyomo.core.base.componentuid import ComponentUID
 
-__all__ = [
-    "create_dir",
-    "find_duplicate_cols",
-    "flatten_array_columns",
-    "load_array_columns",
-    "model_to_df",
-    "nom_pipes",
-    "solver_to_df",
-]
-
 
 def create_dir(path: str) -> None:
     """
@@ -138,6 +128,7 @@ def find_duplicate_cols(data: np.ndarray, minoccur: int = 2) -> list:
     result = [group for group in result if len(group) >= minoccur]
     return result
 
+
 def load_array_columns(gdf: gpd.GeoDataFrame, names: list[str]) -> gpd.GeoDataFrame:
     """
     Rebuilds array columns from one column per time step, i.e. the inverse of
@@ -164,11 +155,11 @@ def load_array_columns(gdf: gpd.GeoDataFrame, names: list[str]) -> gpd.GeoDataFr
     for name in names:
         prefix = f"{name}_"
         found = sorted(
-            (int(col[len(prefix):]), col)
+            (int(col[len(prefix) :]), col)
             for col in gdf.columns
             if isinstance(col, str)
             and col.startswith(prefix)
-            and col[len(prefix):].isdecimal()
+            and col[len(prefix) :].isdecimal()
         )
         if not found:
             raise ValueError(f"Nodes must contain '{prefix}<timestep>' columns.")
@@ -191,15 +182,18 @@ def nom_pipes(settings):
     """
     df = pd.DataFrame(
         index=settings.piping.dns,
-        data=np.array([
-            settings.piping.inner,
-            settings.piping.outer,
-            settings.piping.jacket,
-            settings.piping.cost,
-        ]).T,
+        data=np.array(
+            [
+                settings.piping.inner,
+                settings.piping.outer,
+                settings.piping.jacket,
+                settings.piping.cost,
+            ]
+        ).T,
         columns=["inner", "outer", "jacket", "cost"],
     )
     return df
+
 
 def flatten_array_columns(
     gdf: gpd.GeoDataFrame, columns: list[str]
@@ -231,4 +225,3 @@ def flatten_array_columns(
             )
         )
     return gpd.GeoDataFrame(pd.concat(parts, axis=1), geometry=gdf.geometry.name)
-

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `topotherm.geospatial` module for handling GIS input, and `topotherm.validators` with dedicated input validation and better error messages in `create_matrices_from_gdf`.
+- `topotherm.geospatial` module for handling GIS input, with dedicated input validation and better error messages in `create_matrices_from_gdf`.
 - New single design period example (`examples/single_design_period`) and new multiple design periods example (`examples/multiple_design_periods`) with GeoPackage data. The old parquet-based one-producer examples were removed.
 - Input-generation examples reorganized into `examples/generating_inputs/district_sts` and `examples/generating_inputs/district_mts`.
 - Tests for the `geospatial` and `create_matrices` modules, updated tests for `hydraulics` and the single time step model, and regression tests plus multi time step and sensitivity coverage for the optimization models.

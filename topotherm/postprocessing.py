@@ -4,18 +4,16 @@ import pyomo.environ as pyo
 
 from topotherm.utils import model_to_df, flatten_array_columns
 
-__all__ = [
-    "EDGE_ARRAY_COLUMNS",
-    "NODE_ARRAY_COLUMNS",
-    "postprocess_edges",
-    "postprocess_nodes",
-    "save_results",
-]
-
 NODE_ARRAY_COLUMNS = [
-    "q_snk", "flh_snk", "q_snk_built", "flh_snk_built", "flh_src_inst", "p_src",
+    "q_snk",
+    "flh_snk",
+    "q_snk_built",
+    "flh_snk_built",
+    "flh_src_inst",
+    "p_src",
 ]
 EDGE_ARRAY_COLUMNS = ["P_loss", "direction"]
+
 
 def _stack(column: pd.Series) -> np.ndarray:
     """
@@ -103,22 +101,28 @@ def postprocess_edges(model, gdf_edges):
 
     # losses per time step: (in - out) in both directions
     p = model.P
-    p_loss = np.array([
+    p_loss = np.array(
         [
-            pyo.value(
-                p["ij", "in", j, t] - p["ij", "out", j, t]
-                + p["ji", "in", j, t] - p["ji", "out", j, t]
-            )
-            for t in steps
+            [
+                pyo.value(
+                    p["ij", "in", j, t]
+                    - p["ij", "out", j, t]
+                    + p["ji", "in", j, t]
+                    - p["ji", "out", j, t]
+                )
+                for t in steps
+            ]
+            for j in edges
         ]
-        for j in edges
-    ])
+    )
     direction = np.around(_values(model.direction, edges, steps))
 
     fix_ann = np.where(is_built, _values(model.pipe_capex_fix, edges), np.nan)
     var_ann = np.where(is_built, _values(model.pipe_capex_var, edges), np.nan)
 
-    gdf_edges["P_inst"] = np.where(is_built, _values(model.pipe_capacity, edges), np.nan)
+    gdf_edges["P_inst"] = np.where(
+        is_built, _values(model.pipe_capacity, edges), np.nan
+    )
     gdf_edges["P_loss"] = _as_array_column(
         np.where(built_mask, p_loss, np.nan), gdf_edges.index
     )
@@ -134,7 +138,9 @@ def postprocess_edges(model, gdf_edges):
     gdf_edges["variable_cost_ann"] = var_ann
     gdf_edges["variable_cost"] = var_ann / model.annuity_pipes
     gdf_edges["total_cost"] = gdf_edges["variable_cost"] + gdf_edges["fixed_cost"]
-    gdf_edges["total_cost_ann"] = gdf_edges["variable_cost_ann"] + gdf_edges["fixed_cost_ann"]
+    gdf_edges["total_cost_ann"] = (
+        gdf_edges["variable_cost_ann"] + gdf_edges["fixed_cost_ann"]
+    )
 
     return gdf_edges
 
@@ -161,7 +167,9 @@ def postprocess_nodes(model, mat, gdf_nodes, gdf_edges):
     # Sources: row position in a_src = node position, column = source index
     src_pos, src_idx = np.nonzero(mat["a_src"] == -1)
     src_rows = gdf_nodes.index[src_pos]
-    gdf_nodes.loc[src_rows, "p_src_inst"] = _values(model.P_source_inst, sources)[src_idx]
+    gdf_nodes.loc[src_rows, "p_src_inst"] = _values(model.P_source_inst, sources)[
+        src_idx
+    ]
 
     # flh_src and operating power have shape (n_sources, n_steps)
     flh_src = no_values.copy()
@@ -195,6 +203,7 @@ def postprocess_nodes(model, mat, gdf_nodes, gdf_edges):
     gdf_nodes["e_snk"] = (q_snk * flh_snk).sum(axis=1)
 
     return gdf_nodes
+
 
 def save_results(model, gdf_nodes, gdf_edges, outputpath):
     """

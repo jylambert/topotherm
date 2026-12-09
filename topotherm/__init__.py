@@ -8,7 +8,6 @@ from . import preprocessing as preprocessing
 from . import hydraulic as hydraulic
 from . import models as models
 from . import geospatial as geospatial
-from . import plotting as plotting
 from . import postprocessing as postprocessing
 from . import settings as settings
 from . import utils as utils
@@ -17,16 +16,3 @@ try:
     __version__ = _version("topotherm")
 except PackageNotFoundError:  # pragma: no cover - running from a source tree
     __version__ = "0.0.0.dev0"
-
-__all__ = [
-    "__version__",
-    "create_matrices",
-    "geospatial",
-    "hydraulic",
-    "models",
-    "plotting",
-    "postprocessing",
-    "preprocessing",
-    "settings",
-    "utils",
-]

@@ -9,8 +9,6 @@ import pyomo.environ as pyo
 from topotherm.models.calc import annuity
 from topotherm.settings import Economics, Settings
 
-__all__ = ["create"]
-
 
 def create(
     matrices: dict,
@@ -57,7 +55,7 @@ def create(
     if optimization_mode == "sensitivity":
         if "q_snk_tot" not in sets.keys():
             raise ValueError(
-                "total amount of heat demand to cover q_snk_tot needs" " to be defined"
+                "total amount of heat demand to cover q_snk_tot needs to be defined"
             )
 
     # Initialize model
@@ -90,8 +88,8 @@ def create(
 
     def _annuity_rule(m, p):
         return annuity(
-            rate=economics.source_c_irr[p],
-            lifetime=economics.source_lifetime[p])
+            rate=economics.source_c_irr[p], lifetime=economics.source_lifetime[p]
+        )
 
     mdl.annuity_src = pyo.Param(
         mdl.set_n_p,
@@ -160,17 +158,19 @@ def create(
         mdl.flow,
         mdl.set_n_i,
         mdl.set_t,
-        domain= pyo.NonNegativeReals,
-        initialize= lambda m, d, i, j, t: p_max_pipe_const[j],
-        bounds= lambda m, d, i, j, t: (0, p_max_pipe_const[j]),
+        domain=pyo.NonNegativeReals,
+        initialize=lambda m, d, i, j, t: p_max_pipe_const[j],
+        bounds=lambda m, d, i, j, t: (0, p_max_pipe_const[j]),
         doc="Heat power at the pipes",
     )
 
-    mdl.P_cap = pyo.Var(mdl.set_n_i,
-                        doc="Thermal capacity of each pipe",
-                        domain=pyo.NonNegativeReals,
-                        initialize=lambda m, j: p_max_pipe_const[j],
-                        bounds=lambda m, j: (0, p_max_pipe_const[j])                        )
+    mdl.P_cap = pyo.Var(
+        mdl.set_n_i,
+        doc="Thermal capacity of each pipe",
+        domain=pyo.NonNegativeReals,
+        initialize=lambda m, j: p_max_pipe_const[j],
+        bounds=lambda m, j: (0, p_max_pipe_const[j]),
+    )
 
     # Binaries for the chosen direction of a pipe
     mdl.lambda_ = pyo.Var(
@@ -184,8 +184,7 @@ def create(
 
     # Binary building decision of a pipe
     mdl.lambda_b = pyo.Var(
-        mdl.set_n_i, initialize=1,
-        domain=pyo.Binary, doc="Binary building decision"
+        mdl.set_n_i, initialize=1, domain=pyo.Binary, doc="Binary building decision"
     )
 
     mdl.P_source = pyo.Var(
@@ -263,10 +262,7 @@ def create(
         # flows into and out of pipe
         flows = m.P[d, "in", j, t] - m.P[d, "out", j, t]
         # thermal losses calculation
-        variable = (
-            regression_losses["a"][j]
-            * m.P[d, "in", j, t]
-        )
+        variable = regression_losses["a"][j] * m.P[d, "in", j, t]
         fix = regression_losses["b"][j] * m.lambda_[d, j, t]
         return flows - (variable + fix) * matrices["l_i"][j] == 0
 
@@ -389,14 +385,14 @@ def create(
         mdl.total_energy_qc = pyo.Constraint(rule=total_energy_qc)
 
         # ToDo reintroduce consecutive optimizations
-        #def consecutive_optimizations(m, j):
+        # def consecutive_optimizations(m, j):
         #    """Force consistency between previous steps and the current one.
         #    This forces to connect previously connected sinks."""
         #    return m.lambda_b[j] >= sets["lambda_b_previous"][j]
 
-        #mdl.consecutive_opt = pyo.Constraint(
+        # mdl.consecutive_opt = pyo.Constraint(
         #    mdl.consumer_edges_only, rule=consecutive_optimizations
-        #)
+        # )
 
     # Changed this also into an expression and tried the new quicksum function
     def revenue_rule(m):
@@ -405,6 +401,7 @@ def create(
             for k, j in m.consumer_edges
             for t in m.set_t
         )
+
     mdl.revenue = pyo.Expression(rule=revenue_rule, doc="Revenue")
 
     mdl.is_built = pyo.Expression(
@@ -435,17 +432,29 @@ def create(
         return mdl.P_cap[k]
 
     def pipe_var(k):
-        return mdl.P_cap[k] * regression_inst["a"][k] *  matrices["l_i"][k] * mdl.annuity_pipes
+        return (
+            mdl.P_cap[k]
+            * regression_inst["a"][k]
+            * matrices["l_i"][k]
+            * mdl.annuity_pipes
+        )
 
     def pipe_fix(k):
-        return regression_inst["b"][k] * mdl.lambda_b[k] * matrices["l_i"][k] * mdl.annuity_pipes
+        return (
+            regression_inst["b"][k]
+            * mdl.lambda_b[k]
+            * matrices["l_i"][k]
+            * mdl.annuity_pipes
+        )
 
     mdl.pipe_capacity = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_cap(k))
     mdl.pipe_capex_var = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k))
     mdl.pipe_capex_fix = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_fix(k))
 
-    #Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
-    mdl.pipe_capex = pyo.Expression(mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k))
+    # Todo @Amedeo We could also drop mdl.pipe_capex in my opinion or is it needed in postprocessing?
+    mdl.pipe_capex = pyo.Expression(
+        mdl.set_n_i, rule=lambda m, k: pipe_var(k) + pipe_fix(k)
+    )
     # Changed this also into an expression and tried the new quicksum function (should be faster for bigger networks)
     mdl.capex_pipes = pyo.Expression(
         expr=pyo.quicksum(mdl.pipe_capex[k] for k in mdl.set_n_i),
@@ -454,9 +463,7 @@ def create(
 
     mdl.capex_source = pyo.Expression(
         expr=pyo.quicksum(
-            mdl.P_source_inst[k]
-            * mdl.economics.source_c_inv[k]
-            * mdl.annuity_src[k]
+            mdl.P_source_inst[k] * mdl.economics.source_c_inv[k] * mdl.annuity_src[k]
             for k in mdl.set_n_p
         ),
         doc="CAPEX Source",

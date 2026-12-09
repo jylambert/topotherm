@@ -4,8 +4,6 @@ and constraints.
 
 import numpy as np
 
-__all__ = ["create"]
-
 
 def create(matrices: dict) -> dict:
     """
@@ -47,11 +45,15 @@ def create(matrices: dict) -> dict:
     # serialize numpy scalars in ComponentUIDs)
     sinks = np.where(matrices["a_snk"].sum(axis=1) == 1)[0]
 
-    s["connection_snk_ij"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == -1)[0].tolist()
+    s["connection_snk_ij"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == -1)[
+        0
+    ].tolist()
     s["lambda_snk_ij"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ij"][s["connection_snk_ij"]] = 1
 
-    s["connection_snk_ji"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == 1)[0].tolist()
+    s["connection_snk_ji"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == 1)[
+        0
+    ].tolist()
     s["lambda_snk_ji"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ji"][s["connection_snk_ji"]] = 1
 

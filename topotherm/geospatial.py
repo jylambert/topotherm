@@ -24,16 +24,6 @@ from topotherm._validators import (
     _timestep_columns,
 )
 
-__all__ = [
-    "connect_sinks_from_gdfs",
-    "create_connection_line",
-    "create_connection_lines",
-    "create_edge_between_nearest_point",
-    "from_gisfiles",
-    "project_point_on_nearest_edge",
-    "project_points_on_nearest_edges",
-]
-
 # Tolerances in CRS units (meters, since a projected CRS is required)
 _SNAP_TOL = 1e-6  # snapping split points onto the road network
 _NODE_TOL = 1e-5  # endpoints closer than 2 * _NODE_TOL are merged into one node

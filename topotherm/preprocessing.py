@@ -6,10 +6,12 @@ import numpy as np
 import pandas as pd
 
 from topotherm.utils import nom_pipes
-from topotherm.hydraulic import (calc_power_flow, regression_thermal_capacity,
-                                 calc_heat_loss, regression_heat_losses)
-
-__all__ = ["assign_pipe_parameters"]
+from topotherm.hydraulic import (
+    calc_power_flow,
+    regression_thermal_capacity,
+    calc_heat_loss,
+    regression_heat_losses,
+)
 
 
 def assign_pipe_parameters(gdf_edges, settings):
@@ -33,51 +35,66 @@ def assign_pipe_parameters(gdf_edges, settings):
     settings.piping.set_from_dict(df_pipes.to_dict(orient="index"))
 
     # initialize the dns for min and max with available diameters in regr
-    gdf_edges['dn_min'] = pd.to_numeric(gdf_edges['dn_min'], errors="coerce").fillna(dn_min)
-    gdf_edges['dn_max'] = pd.to_numeric(gdf_edges['dn_max'], errors="coerce").fillna(dn_max)
+    gdf_edges["dn_min"] = pd.to_numeric(gdf_edges["dn_min"], errors="coerce").fillna(
+        dn_min
+    )
+    gdf_edges["dn_max"] = pd.to_numeric(gdf_edges["dn_max"], errors="coerce").fillna(
+        dn_max
+    )
 
     # calculate the nominal power flow values for the whole range
     thermal_cap_adapted = calc_power_flow(settings)
     inv_var_std, inv_fix_std = regression_thermal_capacity(
-        settings,
-        thermal_cap_adapted['power_flow_max'])
+        settings, thermal_cap_adapted["power_flow_max"]
+    )
 
     # set the largest diameter as standard
-    power_flow_max_std = thermal_cap_adapted['power_flow_max'][-1] / 1000
+    power_flow_max_std = thermal_cap_adapted["power_flow_max"][-1] / 1000
 
     heat_loss_adapted = calc_heat_loss(settings)
     heat_var_std, heat_fix_std = regression_heat_losses(
-        thermal_cap_adapted['power_flow_max'],
-        heat_loss_adapted["heat_loss"])
+        thermal_cap_adapted["power_flow_max"], heat_loss_adapted["heat_loss"]
+    )
 
     # initialize as floats, needed in every pipe
-    _cols = ['inv_fix', 'inv_var', 'power_flow_max', 'heat_fix', 'heat_var']
+    _cols = ["inv_fix", "inv_var", "power_flow_max", "heat_fix", "heat_var"]
     gdf_edges[_cols] = np.nan
 
     # iterate over each pipe and assign based on dn_max and dn_min values for regression and bounds
     for i in range(len(gdf_edges)):
         # standard values (dn_min and dn_max correspond to the smallest and largest available diameter)
-        if (gdf_edges.at[i, 'dn_min'] == dn_min) & (gdf_edges.at[i, 'dn_max'] == dn_max):
-            gdf_edges.at[i, 'inv_var'] = inv_var_std  # variable regression factor a
-            gdf_edges.at[i, 'inv_fix'] = inv_fix_std  # fixed regression factor b
-            gdf_edges.at[i, 'power_flow_max'] = power_flow_max_std
-            gdf_edges.at[i, 'heat_var'] = heat_var_std  # variable regression factor a
-            gdf_edges.at[i, 'heat_fix'] = heat_fix_std  # fixed regression factor b
+        if (gdf_edges.at[i, "dn_min"] == dn_min) & (
+            gdf_edges.at[i, "dn_max"] == dn_max
+        ):
+            gdf_edges.at[i, "inv_var"] = inv_var_std  # variable regression factor a
+            gdf_edges.at[i, "inv_fix"] = inv_fix_std  # fixed regression factor b
+            gdf_edges.at[i, "power_flow_max"] = power_flow_max_std
+            gdf_edges.at[i, "heat_var"] = heat_var_std  # variable regression factor a
+            gdf_edges.at[i, "heat_fix"] = heat_fix_std  # fixed regression factor b
         # nonstandard values
         else:
-            idx_min = np.where(np.array(int(gdf_edges.at[i, 'dn_min'])) == settings.piping.dns)[0][0]
-            idx_max = np.where(np.array(int(gdf_edges.at[i, 'dn_max'])) == settings.piping.dns)[0][0]
-            gdf_edges.at[i, 'inv_var'], gdf_edges.at[i, 'inv_fix'] = regression_thermal_capacity(
-                settings,
-                thermal_cap_adapted['power_flow_max'],
-                idx_min,
-                idx_max)
-            gdf_edges.at[i, 'power_flow_max'] = thermal_cap_adapted['power_flow_max'][idx_max] / 1000
+            idx_min = np.where(
+                np.array(int(gdf_edges.at[i, "dn_min"])) == settings.piping.dns
+            )[0][0]
+            idx_max = np.where(
+                np.array(int(gdf_edges.at[i, "dn_max"])) == settings.piping.dns
+            )[0][0]
+            gdf_edges.at[i, "inv_var"], gdf_edges.at[i, "inv_fix"] = (
+                regression_thermal_capacity(
+                    settings, thermal_cap_adapted["power_flow_max"], idx_min, idx_max
+                )
+            )
+            gdf_edges.at[i, "power_flow_max"] = (
+                thermal_cap_adapted["power_flow_max"][idx_max] / 1000
+            )
 
-            gdf_edges.at[i, 'heat_var'], gdf_edges.at[i, 'heat_fix'] = regression_heat_losses(
-                thermal_cap_adapted['power_flow_max'],
-                heat_loss_adapted["heat_loss"],
-                idx_min,
-                idx_max)
+            gdf_edges.at[i, "heat_var"], gdf_edges.at[i, "heat_fix"] = (
+                regression_heat_losses(
+                    thermal_cap_adapted["power_flow_max"],
+                    heat_loss_adapted["heat_loss"],
+                    idx_min,
+                    idx_max,
+                )
+            )
 
     return gdf_edges
