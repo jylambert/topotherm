@@ -15,5 +15,6 @@ district heating network design.
    methodology
    how_to_cite
    tests
+   changelog
    contribute
    license

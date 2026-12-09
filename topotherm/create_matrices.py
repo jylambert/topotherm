@@ -7,7 +7,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from topotherm.validators import _timestep_columns
+from topotherm._validators import _timestep_columns
 
 __all__ = ["create_matrices_from_gdf"]
 
@@ -80,7 +80,7 @@ def _node_values(gdf: pd.DataFrame, name: str) -> np.ndarray:
             raise ValueError(
                 f"Nodes must contain a '{name}' column or '{prefix}<timestep>' columns."
             )
-        steps = [int(col[len(prefix):]) for col in columns]
+        steps = [int(col[len(prefix) :]) for col in columns]
         if steps != list(range(len(steps))):
             raise ValueError(
                 f"'{prefix}' columns must start at 0 and increase by 1 without gaps."

@@ -16,8 +16,13 @@ from shapely.geometry import LineString, MultiPoint, Point
 from shapely.ops import snap, split
 
 from topotherm.utils import create_dir, flatten_array_columns
-from topotherm.validators import (_validate_point,_validate_geoseries, _validate_sinks,
-                                  _validate_same_crs, _timestep_columns)
+from topotherm._validators import (
+    _validate_point,
+    _validate_geoseries,
+    _validate_sinks,
+    _validate_same_crs,
+    _timestep_columns,
+)
 
 __all__ = [
     "connect_sinks_from_gdfs",
@@ -57,9 +62,7 @@ def _cluster_points(xy: np.ndarray, distance: float) -> tuple[np.ndarray, np.nda
     """
     n = len(xy)
     pairs = cKDTree(xy).query_pairs(r=distance, output_type="ndarray")
-    graph = coo_matrix(
-        (np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)
-    )
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
     n_clusters, labels = connected_components(graph, directed=False)
     counts = np.bincount(labels, minlength=n_clusters)
     centers = np.column_stack(
@@ -345,7 +348,7 @@ def connect_sinks_from_gdfs(
     start_xy = shapely.get_coordinates(shapely.get_point(pieces, 0))
     end_xy = shapely.get_coordinates(shapely.get_point(pieces, -1))
     labels, cluster_xy = _cluster_points(np.vstack([start_xy, end_xy]), 2 * _NODE_TOL)
-    start_lbl, end_lbl = labels[: len(pieces)], labels[len(pieces):]
+    start_lbl, end_lbl = labels[: len(pieces)], labels[len(pieces) :]
 
     # Segments starting and ending at the same node (closed rings, segments
     # shorter than the tolerance) cannot carry flow between nodes
@@ -389,13 +392,13 @@ def connect_sinks_from_gdfs(
     # 5. Connection edges: each source/sink to its nearest internal node
     src_snk_xy = shapely.get_coordinates(src_snk.to_numpy())
     _, nearest = node_tree.query(src_snk_xy)
-    conn_geoms = shapely.linestrings(np.stack([src_snk_xy, internal_xy[nearest]], axis=1))
+    conn_geoms = shapely.linestrings(
+        np.stack([src_snk_xy, internal_xy[nearest]], axis=1)
+    )
     conn_start = n_internal + np.arange(n_src + n_snk)
 
     # 6. Nodes: internal, then sources, then sinks
-    node_ids = np.array(
-        [f"node_{i:05d}" for i in range(n_internal + n_src + n_snk)]
-    )
+    node_ids = np.array([f"node_{i:05d}" for i in range(n_internal + n_src + n_snk)])
     gdf_nodes = gpd.GeoDataFrame(
         {
             "node_id": node_ids,

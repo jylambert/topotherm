@@ -162,6 +162,27 @@ Objective function:
 
 The forced expansion is modified for an economic expansion by eliminating the constraints of all sink connections and modifying the objective function with economic indicators, such as revenue maximization.
 
+Assumptions of the multiple time step formulation
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+ * The flow direction of a pipe is re-decided in every time step (``λ_ij[t]``), while the decision if a pipe is built (``λ_built``) and with it the maximal thermal capacity :math:`\dot{Q}_{\text{cap},ij}`, is taken once for all time steps.
+ * The full load hours of each source are derived automatically as the demand-weighted mean of the sinks per time step.
+ * The same linear regressions for thermal losses and investment costs as in the single time step formulation apply.
+
+Sensitivity formulation
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Both the single and the multiple time step formulation can run in a sensitivity mode (``optimization_mode="sensitivity"``). As in the economic expansion, the constraint that every consumer has to be connected is eliminated: the demand of a consumer only enters the nodal balance if its connection pipe is built. One additional constraint enforces a minimum total amount of delivered heat energy, with the quota :math:`\dot{Q}_{\text{tot}}` provided by the user through the model sets (``q_snk_tot``):
+
+.. math::
+
+  \sum_{c \in \mathcal{N}_c} \lambda_{\text{built},c} \cdot \text{flh}_{c} \cdot \dot{Q}_{c} \geq \dot{Q}_{\text{tot}}
+
+The model then selects the cheapest set of consumers to connect that satisfies the coverage quota. Assumptions:
+
+ * The quota :math:`\dot{Q}_{\text{tot}}` is given in kWh and weighted by the full load hours of each consumer, as in the economic formulation.
+ * The mode is intended for sensitivity analyses of connection decisions; the resulting economics are sensitivity values and should not be used as regression targets.
+
 Units and economic parameters
 -----------------------------
 

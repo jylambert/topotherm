@@ -18,10 +18,14 @@ ROOT = DOCS_DIR.parent  # repo root
 sys.path.insert(0, str(ROOT))
 
 
+import topotherm  # noqa: E402  (importable only after sys.path.insert above)
+
 project = "topotherm"
 copyright = "2025, Lambert, Jerry and Ceruti, Amedeo"
 author = "Jerry Lambert & Amedeo Ceruti"
-release = "0.7.0"
+# Keep the docs release in sync with the package version; fall back to the
+# version in pyproject.toml when the package metadata is unavailable.
+release = topotherm.__version__ if topotherm.__version__ != "0.0.0.dev0" else "0.7.0"
 
 
 # -- General configuration ---------------------------------------------------
@@ -36,8 +40,6 @@ extensions = [
     "sphinx.ext.viewcode",  # add "view source"
     "sphinx.ext.intersphinx",  # link to external docs
     "sphinx_copybutton",  # copy button in code blocks
-    # 'myst_parser', we need this for markdown, if all works delete
-    "autoapi.extension",
     "sphinx.ext.mathjax",
 ]
 # Prefer NumPy-style sections

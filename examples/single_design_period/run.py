@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-@author: Jerry Lambert (jerry.lambert@tum.de); Amedeo Ceruti
-(amedeo.ceruti@tum.de)
+@author: Jerry Lambert (jerry.lambert@topotherm.com); Amedeo Ceruti
+(amedeo.ceruti@topotherm.com)
 
 This file is used to optimize district heating systems with the tool topotherm
 of the Chair of Energy Systems.
@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import geopandas as gpd
 import pyomo.environ as pyo
+from pyomo.common.errors import ApplicationError
 
 import topotherm as tt
 
@@ -23,11 +24,7 @@ MODE = "forced"
 SOLVER = "highs"
 
 
-def main(
-        filepath,
-        outputpath,
-        solver="scip",
-        mode="forced"):
+def main(filepath, outputpath, solver=SOLVER, mode=MODE):
 
     tt.utils.create_dir(outputpath)
     settings = tt.settings.load(CONFIGPATH)
@@ -40,11 +37,11 @@ def main(
     mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
 
     # write regression values into an iterable dictionary
-    r_thermal_cap = {'a': gdf_edges['inv_var'].values, 'b': gdf_edges['inv_fix'].values}
-    r_heat_loss = {'a': gdf_edges['heat_var'].values, 'b': gdf_edges['heat_fix'].values}
+    r_thermal_cap = {"a": gdf_edges["inv_var"].values, "b": gdf_edges["inv_fix"].values}
+    r_heat_loss = {"a": gdf_edges["heat_var"].values, "b": gdf_edges["heat_fix"].values}
 
     # convert values for maximal thermal flow into a numpy array
-    p_max_pipe_const = np.round(gdf_edges['power_flow_max'].to_numpy(dtype=float), 2)
+    p_max_pipe_const = np.round(gdf_edges["power_flow_max"].to_numpy(dtype=float), 2)
     model_sets = tt.models.sets.create(mat)
 
     model = tt.models.single_timestep.create(
@@ -59,7 +56,15 @@ def main(
 
     opt = pyo.SolverFactory(solver)
     opt.options["mipgap"] = settings.solver.mip_gap
-    opt.solve(model, tee=True)
+    try:
+        opt.solve(model, tee=True)
+    except ApplicationError:
+        print(
+            f"Solver '{solver}' is not available. "
+            "Install it with `pip install highspy` (HiGHS) "
+            "or `pip install pyscipopt` (SCIP)."
+        )
+        raise
     model.write(str(outputpath / "model.mps"), format="mps")
 
     gdf_edges = tt.postprocessing.postprocess_edges(model, gdf_edges)

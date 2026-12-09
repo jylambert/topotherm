@@ -5,6 +5,7 @@ import pandas as pd
 
 from shapely.geometry import Point
 
+
 def _validate_point(point: Point, name: str) -> None:
     """
     Validates that an object is a non-empty shapely Point.
@@ -123,7 +124,7 @@ def _timestep_columns(columns, prefix: str) -> list[str]:
     for col in columns:
         if not (isinstance(col, str) and col.startswith(prefix)):
             continue
-        suffix = col[len(prefix):]
+        suffix = col[len(prefix) :]
         if not suffix.isdecimal():
             raise ValueError(
                 f"Column '{col}' has invalid format. Expected: '{prefix}<timestep>'."
@@ -134,7 +135,7 @@ def _timestep_columns(columns, prefix: str) -> list[str]:
 
 def _extract_timesteps(columns: list[str], prefix: str) -> list[int]:
     """Extract and sort timestep numbers from column names."""
-    return sorted(int(col[len(prefix):]) for col in _timestep_columns(columns, prefix))
+    return sorted(int(col[len(prefix) :]) for col in _timestep_columns(columns, prefix))
 
 
 def _validate_sinks(gdf: gpd.GeoDataFrame) -> None:
@@ -188,5 +189,3 @@ def _validate_sinks(gdf: gpd.GeoDataFrame) -> None:
     ]
     if non_numeric:
         raise ValueError(f"Columns {non_numeric} must be numeric.")
-
-
