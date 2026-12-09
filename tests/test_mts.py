@@ -16,7 +16,7 @@ import topotherm as tt
 
 SOLVERS = ["scip", "gurobi", "cbc", "highs", "cplex", "glpk"]
 CONFIGPATH = Path(__file__).parent / "test_data" / "single_source.yaml"
-TOL = 1e-4  # kW, absorbs solver noise (values of 1e-11 occur in results)
+TOL = 1e-4  # kW, solves solver noise (values of 1e-11 occur in results)
 
 # Synthetic district: src -> n1 -> n2 -> {c1, c2}
 NODES = {
@@ -36,8 +36,8 @@ EDGES = [
 ]
 N_STEPS = 2
 Q_SNK = {"c1": [100.0, 80.0], "c2": [150.0, 120.0]}  # kW per time step
-FLH_SNK = {"c1": [2000.0, 1500.0], "c2": [2000.0, 1500.0]}
-SOURCE_PRICE = 30.44e-3  # €/kWh, same as in single_source.yaml
+FLH_SNK = {"c1": [2000.0, 1500.0], "c2": [2000.0, 1500.0]}  # h/y, for testing only
+SOURCE_PRICE = 30.44e-3  # €/kWh
 
 
 @pytest.fixture

@@ -17,7 +17,7 @@ from pyomo.common.errors import ApplicationError
 import topotherm as tt
 
 DATAPATH = Path(__file__).parent / "data"
-OUTPUTPATH = Path(__file__).parent / "results" / "sts" / "economic"
+OUTPUTPATH = Path(__file__).parent / "results" / "economic"
 CONFIGPATH = Path(__file__).parent / "data" / "single_source.yaml"
 
 MODE = "economic"
@@ -62,8 +62,7 @@ def main(filepath, outputpath, solver=SOLVER, mode=MODE):
     except ApplicationError:
         print(
             f"Solver '{solver}' is not available. "
-            "Install it with `pip install highspy` (HiGHS) "
-            "or `pip install pyscipopt` (SCIP)."
+            "Install it with `pip install highspy` (HiGHS) or similar."
         )
         raise
     model.write(str(outputpath / "model.mps"), format="mps")

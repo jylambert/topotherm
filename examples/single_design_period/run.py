@@ -17,7 +17,7 @@ from pyomo.common.errors import ApplicationError
 import topotherm as tt
 
 DATAPATH = Path(__file__).parent / "data"
-OUTPUTPATH = Path(__file__).parent / "results" / "sts" / "forced"
+OUTPUTPATH = Path(__file__).parent / "results" / "forced"
 CONFIGPATH = Path(__file__).parent / "data" / "single_source.yaml"
 
 MODE = "forced"

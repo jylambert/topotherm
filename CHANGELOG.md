@@ -19,9 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - STS and MTS now share the same input/output format and pre-/postprocessing pipeline; the MTS model is aligned more closely with STS.
-- Models use `quicksum` and expression-based objective terms instead of slow Python loops.
+- Models use `quicksum` and expression-based objective terms instead of Python loops.
 - Hydraulics module updated to the new pipeline; unused functions removed.
 - Documentation updated: getting started (optimization modes, multiple design period data layout), methodology (MTS assumptions, sensitivity formulation, units table), and changelog pages.
+- Additional publications that use topotherm were listed.
 
 ### Fixed
 
@@ -33,5 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The input format has changed: old parquet/incidence-matrix inputs and the old one-producer examples no longer work as before.
 - Some hydraulics functions were removed.
+- `topotherm.plotting` functions were removed, and will not be supported anymore.
 
 [0.7.0]: https://github.com/jylambert/topotherm

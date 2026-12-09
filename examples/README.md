@@ -1,8 +1,8 @@
 # topotherm examples
 
-Each example folder is self-contained: inputs live in `data/`, and running a
-script writes results to `results/` next to it. See
-`docs/source/getting_started.rst` for the full description of the
+Each example folder is self-contained. Inputs are in `data/`, and running a
+script writes outputs to `results/`. See
+`docs/source/getting_started.rst` for the description of the
 optimization modes.
 
 ## Overview
@@ -13,10 +13,11 @@ optimization modes.
 | `single_design_period`    | `run_eco.py` | `economic`        | single time step |
 | `multiple_design_periods` | `run.py`     | `forced`          | multiple time steps |
 
-**Forced** requires every consumer to be connected; **Economic** lets the
-model decide which consumers to connect, maximizing revenue minus costs.
+**Forced** requires every consumer to be connected.
+**Economic** lets the model decide which consumers to connect, maximizing
+revenue minus costs.
 
-## Run
+## Running the examples
 
 ```bash
 cd examples/single_design_period
@@ -30,10 +31,10 @@ python run.py         # forced mode, multiple design periods
 ## Results layout
 
 ```
-single_design_period/results/sts/
+single_design_period/results/
 ├── forced/        # written by run.py
 └── economic/      # written by run_eco.py
-multiple_design_periods/results/mts/
+multiple_design_periods/results/
 └── forced/        # written by run.py
 ```
 
