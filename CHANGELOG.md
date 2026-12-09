@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hydraulics module updated to the new pipeline; unused functions removed.
 - Documentation updated: getting started (optimization modes, multiple design period data layout), methodology (MTS assumptions, sensitivity formulation, units table), and changelog pages.
 - Additional publications that use topotherm were listed.
+- Drop Python 3.10, support 3.14, 3.15.
 
 ### Fixed
 
