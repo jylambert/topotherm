@@ -12,12 +12,11 @@ from pyproj import CRS
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-from shapely.geometry import LineString, MultiPoint, Point
+from shapely.geometry import MultiPoint
 from shapely.ops import snap, split
 
-from topotherm.utils import create_dir, flatten_array_columns
+from topotherm.utils import flatten_array_columns
 from topotherm._validators import (
-    _validate_point,
     _validate_geoseries,
     _validate_sinks,
     _validate_same_crs,
@@ -150,89 +149,6 @@ def project_points_on_nearest_edges(
     return gpd.GeoSeries(
         shapely.get_point(lines, 1), index=points.index, crs=points.crs
     )
-
-
-def create_connection_line(point: Point, edges: gpd.GeoSeries) -> LineString:
-    """
-    Creates a connection line from a single point to multiple edges
-
-    Parameters
-    ----------
-    point : Point
-        Single point which should be connected
-    edges : gpd.GeoSeries
-        Geoseries of edges (LineString or MultiLineString) to which the point
-        should be connected
-
-    Returns
-    -------
-    line : LineString
-        A single linestring connecting the point to the nearest edge
-    """
-    _validate_point(point, "point")
-    _validate_geoseries(edges, {"LineString", "MultiLineString"}, "edges")
-    return _nearest_edge_lines(gpd.GeoSeries([point], crs=edges.crs), edges)[0]
-
-
-def project_point_on_nearest_edge(point: Point, edges: gpd.GeoSeries) -> Point:
-    """
-    Finds the nearest point on a geoseries of edges
-
-    Parameters
-    ----------
-    point : Point
-        Single point which should be projected onto an edge
-    edges : gpd.GeoSeries
-        Geoseries of edges (LineString or MultiLineString) onto which the point
-        should be projected
-
-    Returns
-    -------
-    nearest_point : Point
-        A single nearest point object.
-    """
-    _validate_point(point, "point")
-    _validate_geoseries(edges, {"LineString", "MultiLineString"}, "edges")
-    line = _nearest_edge_lines(gpd.GeoSeries([point], crs=edges.crs), edges)[0]
-    return shapely.get_point(line, 1)
-
-
-def create_edge_between_nearest_point(
-    points1: gpd.GeoSeries,
-    points2: gpd.GeoSeries,
-    crs: str | int | CRS = "EPSG:25832",
-) -> gpd.GeoSeries:
-    """
-    Creates an edge for each points1 to the nearest points2
-
-    Parameters
-    ----------
-    points1 : gpd.GeoSeries
-        Series of points which should be connected to the nearest points2
-    points2 : gpd.GeoSeries
-        Series of points to which should be connected the points1
-    crs : str | int | pyproj.CRS, default "EPSG:25832"
-        CRS assigned to the output if neither input has a CRS
-
-    Returns
-    -------
-    lines_gs : gpd.GeoSeries
-        Geoseries of lines connecting points1 to points2, with the same index
-        as points1
-    """
-    _validate_geoseries(points1, {"Point"}, "points1")
-    _validate_geoseries(points2, {"Point"}, "points2")
-    _validate_same_crs(points1, points2, "points1", "points2")
-
-    xy1 = shapely.get_coordinates(points1.to_numpy())
-    xy2 = shapely.get_coordinates(points2.to_numpy())
-
-    # Use cKDTree for efficient nearest-neighbor search
-    _, nearest = cKDTree(xy2).query(xy1)
-    lines = shapely.linestrings(np.stack([xy1, xy2[nearest]], axis=1))
-
-    out_crs = points1.crs if points1.crs is not None else crs
-    return gpd.GeoSeries(lines, index=points1.index, crs=out_crs)
 
 
 # ---------------------------------------------------------------------------
@@ -490,7 +406,7 @@ def from_gisfiles(
     )
 
     # Saving results
-    create_dir(outputpath)
+    outputpath.mkdir(parents=True, exist_ok=True)
     gdf_edges.to_file(outputpath / "edges.gpkg")
     flatten_array_columns(gdf_nodes, ["q_snk", "flh_snk"]).to_file(
         outputpath / "nodes.gpkg"

@@ -5,15 +5,19 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pyomo.environ as pyo
-import pytest
 from pytest import approx
 
 import topotherm as tt
+from tests.helpers import (
+    check_solution_consistency,
+    p_max_pipe_const,
+    regression_dicts,
+    run_postprocessing,
+    solve_model,
+)
 
-SOLVERS = ["scip", "gurobi", "cbc", "highs", "cplex", "glpk"]
 DATAPATH = Path(__file__).parent / "test_data"
 CONFIGPATH = DATAPATH / "single_source.yaml"
-TOL = 1e-4  # kW, absorbs solver noise (values of 1e-11 occur in results)
 
 # Regression values from the example runs (results/sts/{forced,economic})
 EXPECTED = {
@@ -22,15 +26,8 @@ EXPECTED = {
 }
 
 
-@pytest.fixture
-def solver_name(request):
-    name = request.config.getoption("--solver")
-    assert name in SOLVERS, f"Unsupported solver: {name}"
-    return name
-
-
 def build_inputs(settings):
-    """Load the district and assign pipe parameters (fresh copy per test)."""
+    """Load the district and assign pipe parameters."""
     gdf_nodes = gpd.read_file(DATAPATH / "nodes.gpkg")
     gdf_edges = gpd.read_file(DATAPATH / "edges.gpkg")
     gdf_nodes = tt.utils.load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
@@ -39,73 +36,29 @@ def build_inputs(settings):
     return gdf_nodes, gdf_edges, mat
 
 
-def build_and_solve(settings, mode, solver_name):
-    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
+    """Create the single time step model for the given optimization mode."""
+    sets = tt.models.sets.create(mat)
+    if q_snk_tot is not None:
+        sets["q_snk_tot"] = q_snk_tot
 
-    regression_inst = {
-        "a": gdf_edges["inv_var"].values,
-        "b": gdf_edges["inv_fix"].values,
-    }
-    regression_losses = {
-        "a": gdf_edges["heat_var"].values,
-        "b": gdf_edges["heat_fix"].values,
-    }
-    p_max_pipe_const = np.round(
-        gdf_edges["power_flow_max"].to_numpy(dtype=float), 2
-    )
-
-    model = tt.models.single_timestep.create(
+    inv, loss = regression_dicts(gdf_edges)
+    return tt.models.single_timestep.create(
         matrices=mat,
-        sets=tt.models.sets.create(mat),
-        p_max_pipe_const=p_max_pipe_const,
-        regression_inst=regression_inst,
-        regression_losses=regression_losses,
+        sets=sets,
+        p_max_pipe_const=p_max_pipe_const(gdf_edges),
+        regression_inst=inv,
+        regression_losses=loss,
         economics=settings.economics,
         optimization_mode=mode,
     )
 
-    opt = pyo.SolverFactory(solver_name)
-    opt.options["mipgap"] = settings.solver.mip_gap
-    result = opt.solve(model, tee=True)
-    assert result.solver.status == pyo.SolverStatus.ok
-    return model, mat, gdf_nodes, gdf_edges
-
-
-def check_solution_consistency(model):
-    """Physical sanity checks that hold for any district."""
-    for direction, io, edge, t in model.P:
-        if io != "in":
-            continue
-        p_in = pyo.value(model.P[direction, "in", edge, t])
-        p_out = pyo.value(model.P[direction, "out", edge, t])
-        # Heat losses are never negative
-        assert p_in >= p_out - TOL, (direction, edge, t)
-        # No flow through pipes that are not built
-        if pyo.value(model.lambda_[direction, edge]) < 0.5:
-            assert abs(p_in) <= TOL, (direction, edge, t)
-
-    # Each pipe is built in at most one direction
-    edges = {edge for _, edge in model.lambda_}
-    for edge in edges:
-        both = pyo.value(model.lambda_["ij", edge]) + pyo.value(
-            model.lambda_["ji", edge]
-        )
-        assert both <= 1 + TOL, edge
-
-
-def run_postprocessing(model, mat, gdf_nodes, gdf_edges, outputpath):
-    gdf_edges = tt.postprocessing.postprocess_edges(model, gdf_edges)
-    gdf_nodes = tt.postprocessing.postprocess_nodes(
-        model, mat, gdf_nodes, gdf_edges
-    )
-    tt.postprocessing.save_results(model, gdf_nodes, gdf_edges, outputpath)
-
 
 def test_sts_forced(solver_name, tmp_path):
     settings = tt.settings.load(CONFIGPATH)
-    model, mat, gdf_nodes, gdf_edges = build_and_solve(
-        settings, "forced", solver_name
-    )
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    model = build_model(mat, gdf_edges, settings, "forced")
+    solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)
     assert pyo.value(model.obj) == approx(EXPECTED["forced"]["obj"], rel=0.01)
@@ -118,10 +71,10 @@ def test_sts_forced(solver_name, tmp_path):
 
 def test_sts_eco(solver_name, tmp_path):
     settings = tt.settings.load(CONFIGPATH)
-    settings.economics.heat_price = 0.20  # same as optimization_sts_eco.py
-    model, mat, gdf_nodes, gdf_edges = build_and_solve(
-        settings, "economic", solver_name
-    )
+    settings.economics.heat_price = 0.20  # same as the economic example
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    model = build_model(mat, gdf_edges, settings, "economic")
+    solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)
     assert pyo.value(model.obj) == approx(EXPECTED["economic"]["obj"], rel=0.01)
@@ -130,3 +83,14 @@ def test_sts_eco(solver_name, tmp_path):
     )
 
     run_postprocessing(model, mat, gdf_nodes, gdf_edges, tmp_path)
+
+
+def test_sts_sensitivity(solver_name):
+    settings = tt.settings.load(CONFIGPATH)
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    q_snk_tot = 0.5 * float((mat["q_snk"] * mat["flh_snk"]).sum())
+    model = build_model(mat, gdf_edges, settings, "sensitivity", q_snk_tot)
+    solve_model(model, settings, solver_name)
+
+    check_solution_consistency(model)
+    assert np.isfinite(pyo.value(model.obj))

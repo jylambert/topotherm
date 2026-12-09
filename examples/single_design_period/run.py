@@ -25,8 +25,13 @@ SOLVER = "highs"
 
 
 def main(filepath, outputpath, solver=SOLVER, mode=MODE):
+    """Run the single design period workflow.
 
-    tt.utils.create_dir(outputpath)
+    Set MODE = "economic" for economic optimization and adjust
+    ``settings.economics.heat_price`` as needed.
+    """
+
+    outputpath.mkdir(parents=True, exist_ok=True)
     settings = tt.settings.load(CONFIGPATH)
 
     gdf_nodes = gpd.read_file(filepath / "nodes.gpkg")

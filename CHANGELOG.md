@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documentation updated: getting started (optimization modes, multiple design period data layout), methodology (MTS assumptions, sensitivity formulation, units table), and changelog pages.
 - Additional publications that use topotherm were listed.
 - Drop Python 3.10, support 3.14, 3.15.
+- `assign_pipe_parameters` is vectorized: one regression per distinct `(dn_min, dn_max)` pair instead of per edge, works with any edge index, raises on unknown DN values, and no longer modifies `settings`.
+- Time-step column handling is consolidated in `topotherm._validators`; `utils.load_array_columns` and `create_matrices` reuse it.
+- Test suite: shared solver fixture and workflow helpers; the MTS tests are parametrized over both optimization modes and now also cover the postprocessing pipeline.
 
 ### Fixed
 
@@ -36,5 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The input format has changed: old parquet/incidence-matrix inputs and the old one-producer examples no longer work as before.
 - Some hydraulics functions were removed.
 - `topotherm.plotting` functions were removed, and will not be supported anymore.
+- Removed unused helpers: `utils.create_dir`, `utils.solver_to_df`, `utils.find_duplicate_cols`, `utils.nom_pipes`, and the single-point geospatial functions `create_connection_line`, `project_point_on_nearest_edge`, `create_edge_between_nearest_point` (use the GeoSeries variants).
+- Removed `Piping.set_from_dict`, `Piping.sort_diameters`, `Piping.get_by_dn`, and `Piping.get_diameter_lists`.
+- Dropped unused dependencies: `networkx`, `matplotlib`, `Pillow`, `pyarrow`.
+- The economic single design period example was merged into `examples/single_design_period/run.py` (`MODE = "economic"`).
 
 [0.7.0]: https://github.com/jylambert/topotherm

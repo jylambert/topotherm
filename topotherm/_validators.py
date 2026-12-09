@@ -3,34 +3,6 @@
 import geopandas as gpd
 import pandas as pd
 
-from shapely.geometry import Point
-
-
-def _validate_point(point: Point, name: str) -> None:
-    """
-    Validates that an object is a non-empty shapely Point.
-
-    Parameters
-    ----------
-    point : Point
-        The object to validate.
-    name : str
-        Name of the argument, used in the error message.
-
-    Raises
-    ------
-    TypeError
-        If the object is not a shapely Point.
-    ValueError
-        If the Point is empty.
-    """
-    if not isinstance(point, Point):
-        raise TypeError(
-            f"'{name}' must be a shapely Point, got {type(point).__name__}."
-        )
-    if point.is_empty:
-        raise ValueError(f"'{name}' must not be an empty Point.")
-
 
 def _validate_geoseries(gs: gpd.GeoSeries, allowed: set[str], name: str) -> None:
     """
@@ -99,7 +71,7 @@ def _validate_same_crs(
         )
 
 
-def _timestep_columns(columns, prefix: str) -> list[str]:
+def _timestep_columns(columns, prefix: str, strict: bool = True) -> list[str]:
     """
     Returns the columns named '<prefix><timestep>', sorted by time step.
 
@@ -109,6 +81,9 @@ def _timestep_columns(columns, prefix: str) -> list[str]:
         Column names to search. Non-string names are ignored.
     prefix : str
         Column prefix, e.g. "ts_".
+    strict : bool, default True
+        If True, a column starting with the prefix but not followed by an
+        integer raises a ValueError. If False, such columns are ignored.
 
     Returns
     -------
@@ -118,7 +93,8 @@ def _timestep_columns(columns, prefix: str) -> list[str]:
     Raises
     ------
     ValueError
-        If a column starts with the prefix but is not followed by an integer.
+        If strict is True and a column starts with the prefix but is not
+        followed by an integer.
     """
     found = []
     for col in columns:
@@ -126,9 +102,11 @@ def _timestep_columns(columns, prefix: str) -> list[str]:
             continue
         suffix = col[len(prefix) :]
         if not suffix.isdecimal():
-            raise ValueError(
-                f"Column '{col}' has invalid format. Expected: '{prefix}<timestep>'."
-            )
+            if strict:
+                raise ValueError(
+                    f"Column '{col}' has invalid format. Expected: '{prefix}<timestep>'."
+                )
+            continue
         found.append((int(suffix), col))
     return [col for _, col in sorted(found)]
 

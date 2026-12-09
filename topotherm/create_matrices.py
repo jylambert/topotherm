@@ -7,7 +7,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from topotherm._validators import _timestep_columns
+from topotherm._validators import _extract_timesteps, _timestep_columns
 
 
 def _require_columns(df: pd.DataFrame, required: set[str], name: str) -> None:
@@ -78,7 +78,7 @@ def _node_values(gdf: pd.DataFrame, name: str) -> np.ndarray:
             raise ValueError(
                 f"Nodes must contain a '{name}' column or '{prefix}<timestep>' columns."
             )
-        steps = [int(col[len(prefix) :]) for col in columns]
+        steps = _extract_timesteps(columns, prefix)
         if steps != list(range(len(steps))):
             raise ValueError(
                 f"'{prefix}' columns must start at 0 and increase by 1 without gaps."

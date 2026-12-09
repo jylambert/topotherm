@@ -15,39 +15,8 @@ NODE_ARRAY_COLUMNS = [
 EDGE_ARRAY_COLUMNS = ["P_loss", "direction"]
 
 
-def _stack(column: pd.Series) -> np.ndarray:
-    """
-    Converts an array column into a 2D array.
-
-    Parameters
-    ----------
-    column : pd.Series
-        Column with one 1D array per row, all of the same length.
-
-    Returns
-    -------
-    np.ndarray
-        Array of shape (n_rows, n_steps).
-    """
-    return np.vstack(column.to_numpy())
-
-
 def _as_array_column(values: np.ndarray, index: pd.Index) -> pd.Series:
-    """
-    Converts a 2D array into an array column.
-
-    Parameters
-    ----------
-    values : np.ndarray
-        Array of shape (n_rows, n_steps).
-    index : pd.Index
-        Index of the DataFrame the column is assigned to.
-
-    Returns
-    -------
-    pd.Series
-        Object column with one 1D array per row.
-    """
+    """2D array as an object column with one 1D array per row."""
     return pd.Series(list(values), index=index, dtype=object)
 
 
@@ -189,8 +158,8 @@ def postprocess_nodes(model, mat, gdf_nodes, gdf_edges):
     is_sink = gdf_nodes["type"] == "sink"
     gdf_nodes["is_connected"] = is_sink & gdf_nodes["node_id"].isin(built_node_ids)
 
-    q_snk = _stack(gdf_nodes["q_snk"])
-    flh_snk = _stack(gdf_nodes["flh_snk"])
+    q_snk = np.vstack(gdf_nodes["q_snk"].to_numpy())
+    flh_snk = np.vstack(gdf_nodes["flh_snk"].to_numpy())
     connected = gdf_nodes["is_connected"].to_numpy()[:, None]
     q_snk_built = np.where(connected, q_snk, np.nan)
     flh_snk_built = np.where(connected, flh_snk, np.nan)

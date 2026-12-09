@@ -21,6 +21,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from topotherm import geospatial as geo
+from topotherm._validators import _timestep_columns
 from topotherm.create_matrices import create_matrices_from_gdf
 
 CRS = "EPSG:25832"
@@ -28,7 +29,7 @@ EPSG = 25832
 BUFFER = 2.5
 TOL = 1e-6
 
-EXAMPLES = Path(__file__).parent  / "gis_data"
+EXAMPLES = Path(__file__).parent / "gis_data"
 
 CASES = {
     "sts": {
@@ -123,28 +124,15 @@ def connection_edges(nodes, edges):
 
 
 def road_lines(case):
-    return gpd.GeoSeries(
-        case.inputs["edges"].to_crs(CRS).geometry.to_numpy(), crs=CRS
-    )
+    return gpd.GeoSeries(case.inputs["edges"].to_crs(CRS).geometry.to_numpy(), crs=CRS)
 
 
 def input_values(sinks):
-    ts = timestep_columns(sinks.columns, "ts_") or ["ts"]
-    flh = timestep_columns(sinks.columns, "flh_") or ["flh"]
+    ts = _timestep_columns(sinks.columns, "ts_") or ["ts"]
+    flh = _timestep_columns(sinks.columns, "flh_") or ["flh"]
     return (
         np.round(sinks[ts].to_numpy(dtype=float), 2),
         np.round(sinks[flh].to_numpy(dtype=float), 2),
-    )
-
-
-def timestep_columns(columns, prefix):
-    """Local stand-in for the private topotherm.validators._timestep_columns."""
-    return sorted(
-        col
-        for col in columns
-        if isinstance(col, str)
-        and col.startswith(prefix)
-        and col[len(prefix) :].isdecimal()
     )
 
 
@@ -152,9 +140,7 @@ def n_components(nodes, edges):
     idx = pd.Index(nodes["node_id"])
     start = idx.get_indexer(edges["start_node"])
     end = idx.get_indexer(edges["end_node"])
-    graph = coo_matrix(
-        (np.ones(len(start)), (start, end)), shape=(len(idx), len(idx))
-    )
+    graph = coo_matrix((np.ones(len(start)), (start, end)), shape=(len(idx), len(idx)))
     return connected_components(graph, directed=False)[0]
 
 
@@ -171,8 +157,8 @@ def test_input_files(case):
     assert set(inputs["sinks"].geom_type) == {spec["sink_geom"]}
     assert set(inputs["sources"].geom_type) == {"Point"}
     sink_cols = inputs["sinks"].columns
-    assert len(timestep_columns(sink_cols, "ts_")) == spec["n_steps"]
-    assert len(timestep_columns(sink_cols, "flh_")) == spec["n_steps"]
+    assert len(_timestep_columns(sink_cols, "ts_")) == spec["n_steps"]
+    assert len(_timestep_columns(sink_cols, "flh_")) == spec["n_steps"]
 
 
 def test_no_warnings(case):

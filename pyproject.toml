@@ -34,11 +34,7 @@ dependencies = [
     "numpy",
     "pandas",
     "scipy",
-    "networkx",
-    "matplotlib",
     "pyomo > 6.0",
-    "pyarrow >= 14.0.1",
-    "Pillow >= 10.2.0",
     "pyyaml",
     "pydantic",
     "geopandas",
@@ -58,7 +54,6 @@ docs = [
     "sphinx-copybutton",
     "sphinx-autoapi",
     "sphinx-autodoc-typehints",
-    "matplotlib",           # if you want .. plot:: support
     "sphinxcontrib-mermaid" # for mermaid diagrams
 ]
 

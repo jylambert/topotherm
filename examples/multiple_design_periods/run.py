@@ -26,7 +26,7 @@ SOLVER = "highs"
 
 def main(filepath, outputpath, solver=SOLVER, mode=MODE):
 
-    tt.utils.create_dir(outputpath)
+    outputpath.mkdir(parents=True, exist_ok=True)
     settings = tt.settings.load(CONFIGPATH)
 
     gdf_nodes = gpd.read_file(filepath / "nodes.gpkg")
