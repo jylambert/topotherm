@@ -33,6 +33,9 @@ def main(filepath, outputpath, solver=SOLVER, mode=MODE):
     gdf_edges = gpd.read_file(filepath / "edges.gpkg")
     gdf_nodes = tt.utils.load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
 
+    gdf_edges["dn_min"] = np.nan
+    gdf_edges["dn_max"] = np.nan
+
     gdf_edges = tt.preprocessing.assign_pipe_parameters(gdf_edges, settings)
     mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
 

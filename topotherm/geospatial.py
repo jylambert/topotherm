@@ -126,7 +126,7 @@ def _project_points_on_nearest_edges(
 # ---------------------------------------------------------------------------
 def connect_sinks_from_gdfs(
     sinks: gpd.GeoDataFrame,
-    roads: gpd.GeoDataFrame,
+    edges: gpd.GeoDataFrame,
     sources: gpd.GeoDataFrame,
     buffer: float = 2.5,
     crs: str | int | CRS = "EPSG:25832",
@@ -182,13 +182,13 @@ def connect_sinks_from_gdfs(
 
     # Reproject all inputs so that crs, buffer and tolerances are valid
     sinks = sinks.to_crs(target_crs)
-    roads = roads.to_crs(target_crs)
+    edges = edges.to_crs(target_crs)
     sources = sources.to_crs(target_crs)
 
-    road_lines = roads.geometry.reset_index(drop=True)
+    edge_lines = edges.geometry.reset_index(drop=True)
     source_points = sources.geometry.reset_index(drop=True)
     sink_points = sinks.centroid.reset_index(drop=True)
-    _validate_geoseries(road_lines, {"LineString", "MultiLineString"}, "roads")
+    _validate_geoseries(edge_lines, {"LineString", "MultiLineString"}, "edges")
     _validate_geoseries(source_points, {"Point"}, "sources")
     _validate_geoseries(sink_points, {"Point"}, "sinks")
 
@@ -201,7 +201,7 @@ def connect_sinks_from_gdfs(
     )
 
     # 1. Connection points: nearest point on the road network for each source/sink
-    connection_points = _project_points_on_nearest_edges(src_snk, road_lines)
+    connection_points = _project_points_on_nearest_edges(src_snk, edge_lines)
 
     # 2. Merge connection points closer than 2 * buffer and project the
     #    cluster centers back onto the road network
@@ -209,13 +209,13 @@ def connect_sinks_from_gdfs(
         shapely.get_coordinates(connection_points.to_numpy()), 2 * buffer
     )
     split_points = _project_points_on_nearest_edges(
-        gpd.GeoSeries(shapely.points(merged_xy), crs=target_crs), road_lines
+        gpd.GeoSeries(shapely.points(merged_xy), crs=target_crs), edge_lines
     )
 
     # 3. Split roads at the split points (union_all also nodes roads at crossings)
     split_multipoint = MultiPoint(list(split_points))
-    snapped_roads = snap(road_lines.union_all(), split_multipoint, tolerance=_SNAP_TOL)
-    pieces = shapely.get_parts(split(snapped_roads, split_multipoint))
+    snapped_edges = snap(edge_lines.union_all(), split_multipoint, tolerance=_SNAP_TOL)
+    pieces = shapely.get_parts(split(snapped_edges, split_multipoint))
     pieces = pieces[(shapely.get_type_id(pieces) == 1) & ~shapely.is_empty(pieces)]
     if len(pieces) == 0:
         raise ValueError("The road network contains no usable line segments.")
@@ -296,8 +296,6 @@ def connect_sinks_from_gdfs(
     )
     gdf_edges["start_node"] = node_ids[np.concatenate([road_start, conn_start])]
     gdf_edges["end_node"] = node_ids[np.concatenate([road_end, nearest])]
-    gdf_edges["dn_min"] = np.nan
-    gdf_edges["dn_max"] = np.nan
 
     # 8. Heat demand and full load hours per node (NaN for non-sinks)
     ts_columns = _timestep_columns(sinks.columns, "ts_") or ["ts"]
