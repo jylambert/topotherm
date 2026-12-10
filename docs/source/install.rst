@@ -5,7 +5,7 @@ Installation
 Requirements
 --------------------
 
-topotherm requires Python 3.10 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
+topotherm requires Python 3.11 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
 in the ``environment.yml`` file in the repository.
 

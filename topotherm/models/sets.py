@@ -5,6 +5,12 @@ and constraints.
 import numpy as np
 
 
+def _as_2d(matrix) -> np.ndarray:
+    """Ensure incidence/adjacency arrays are 2D (handles single-column 1D vectors)."""
+    arr = np.asarray(matrix)
+    return arr[:, np.newaxis] if arr.ndim == 1 else arr
+
+
 def create(matrices: dict) -> dict:
     """
     Create sets for the optimization. The sets are used to define variables
@@ -34,26 +40,26 @@ def create(matrices: dict) -> dict:
         - ``a_snk_out_edge`` : Dict mapping consumer index → array of adjacent edge indices.
 
     """
+    a_i = _as_2d(matrices["a_i"])
+    a_src = _as_2d(matrices["a_src"])
+    a_snk = _as_2d(matrices["a_snk"])
+
     s = {}
     # Shapes of matrices
-    s["a_i_shape"] = np.shape(matrices["a_i"])  # (rows 0, columns 1)
-    s["a_src_shape"] = np.shape(matrices["a_src"])
-    s["a_snk_shape"] = np.shape(matrices["a_snk"])
+    s["a_i_shape"] = a_i.shape  # (rows 0, columns 1)
+    s["a_src_shape"] = a_src.shape
+    s["a_snk_shape"] = a_snk.shape
 
     # where sinks are connected to the network; plain Python ints so that the
     # values are safe as pyomo Set members / indices (pyomo >= 6.11 refuses to
     # serialize numpy scalars in ComponentUIDs)
-    sinks = np.where(matrices["a_snk"].sum(axis=1) == 1)[0]
+    sinks = np.where(a_snk.sum(axis=1) == 1)[0]
 
-    s["connection_snk_ij"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == -1)[
-        0
-    ].tolist()
+    s["connection_snk_ij"] = np.where(a_i[sinks, :].sum(axis=0) == -1)[0].tolist()
     s["lambda_snk_ij"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ij"][s["connection_snk_ij"]] = 1
 
-    s["connection_snk_ji"] = np.where(matrices["a_i"][sinks, :].sum(axis=0) == 1)[
-        0
-    ].tolist()
+    s["connection_snk_ji"] = np.where(a_i[sinks, :].sum(axis=0) == 1)[0].tolist()
     s["lambda_snk_ji"] = np.zeros(s["a_i_shape"][1])
     s["lambda_snk_ji"][s["connection_snk_ji"]] = 1
 
@@ -61,21 +67,19 @@ def create(matrices: dict) -> dict:
     s["a_i_out"] = {}
     s["a_i_in"] = {}
     for i in range(s["a_i_shape"][0]):
-        s["a_i_out"][i] = np.where(matrices["a_i"][i, :] == 1)[0]
-        s["a_i_in"][i] = np.where(matrices["a_i"][i, :] == -1)[0]
+        s["a_i_out"][i] = np.where(a_i[i, :] == 1)[0]
+        s["a_i_in"][i] = np.where(a_i[i, :] == -1)[0]
 
     s["a_src_in"] = {}
     for i in range(s["a_src_shape"][0]):
-        s["a_src_in"][i] = np.where(matrices["a_src"][i, :] == -1)[0]
+        s["a_src_in"][i] = np.where(a_src[i, :] == -1)[0]
 
     s["a_snk_out"] = {}
     s["a_snk_out_edge"] = {}
     for i in range(s["a_snk_shape"][0]):
-        s["a_snk_out"][i] = np.where(matrices["a_snk"][i, :] == 1)[0]
-        if matrices["a_snk"][i, :].any() == 1:
-            s["a_snk_out_edge"][i] = np.where(
-                (matrices["a_i"][i, :] == 1) | (matrices["a_i"][i, :] == -1)
-            )[0]
+        s["a_snk_out"][i] = np.where(a_snk[i, :] == 1)[0]
+        if a_snk[i, :].any() == 1:
+            s["a_snk_out_edge"][i] = np.where((a_i[i, :] == 1) | (a_i[i, :] == -1))[0]
         else:
             s["a_snk_out_edge"][i] = []
 

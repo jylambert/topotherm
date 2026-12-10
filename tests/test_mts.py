@@ -114,9 +114,11 @@ def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
     )
 
 
-@pytest.mark.parametrize("mode", ["forced", "sensitivity"])
+@pytest.mark.parametrize("mode", ["forced", "economic", "sensitivity"])
 def test_mts(solver_name, mode, tmp_path):
     nodes, edges, mat, settings = build_inputs()
+    if mode == "economic":
+        settings.economics.heat_price = 0.20
     q_snk_tot = (
         0.5 * float((mat["q_snk"] * mat["flh_snk"]).sum())
         if mode == "sensitivity"
@@ -134,6 +136,49 @@ def test_mts(solver_name, mode, tmp_path):
             p_source = pyo.value(model.P_source[0, t])
             assert p_source >= q_tot[t] - TOL, t
             assert p_source <= 1.5 * q_tot[t], t  # loose bound: demand + losses
+    elif mode == "economic":
+        # With heat_price=0.20 €/kWh vs source_price=0.03044 €/kWh, connecting is profitable
+        assert pyo.value(model.obj) < 0
+        assert sum(pyo.value(model.lambda_b[e]) for e in model.set_n_i) >= 1
     assert np.isfinite(pyo.value(model.obj))
 
     run_postprocessing(model, mat, nodes, edges, tmp_path)
+
+
+def test_sets_single_sink_and_1d_arrays():
+    """Single-sink networks and 1D adjacency vectors work cleanly in sets.create."""
+    nodes = gpd.GeoDataFrame(
+        {
+            "node_id": ["src", "n1", "c1"],
+            "type": ["source", "internal", "sink"],
+            "geometry": [Point(0, 0), Point(1, 0), Point(2, 0)],
+            "q_snk_0": [np.nan, np.nan, 100.0],
+            "flh_snk_0": [np.nan, np.nan, 2000.0],
+        },
+        crs="EPSG:25832",
+    )
+    edges = gpd.GeoDataFrame(
+        {
+            "edge_id": ["e0", "e1"],
+            "start_node": ["src", "n1"],
+            "end_node": ["n1", "c1"],
+            "length": [50.0, 50.0],
+            "geometry": [LineString([(0, 0), (1, 0)]), LineString([(1, 0), (2, 0)])],
+        },
+        crs="EPSG:25832",
+    )
+    mat = tt.create_matrices.create_matrices_from_gdf(nodes, edges)
+    sets_2d = tt.models.sets.create(mat)
+    assert sets_2d["connection_snk_ij"] == [1]
+    assert sets_2d["connection_snk_ji"] == []
+
+    # Hand-built 1D vectors (regression test for issue #46)
+    mat_1d = {
+        "a_i": mat["a_i"],
+        "a_src": mat["a_src"].ravel(),
+        "a_snk": mat["a_snk"].ravel(),
+    }
+    sets_1d = tt.models.sets.create(mat_1d)
+    assert sets_1d["connection_snk_ij"] == [1]
+    assert sets_1d["a_snk_shape"] == (3, 1)
+    assert sets_1d["a_src_shape"] == (3, 1)

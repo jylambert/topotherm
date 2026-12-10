@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/jylambert/topotherm/actions/workflows/python-package.yml/badge.svg)](https://github.com/jylambert/topotherm/actions/workflows/python-package.yml)
 [![Docs](https://img.shields.io/readthedocs/topotherm/latest)](https://topotherm.readthedocs.io/en/latest/)
-[![Python](https://img.shields.io/badge/python-3.10%E2%80%933.15-blue)](https://github.com/jylambert/topotherm)
+[![Python](https://img.shields.io/badge/python-3.11%E2%80%933.15-blue)](https://github.com/jylambert/topotherm)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.energy.2024.132885-blue)](https://doi.org/10.1016/j.energy.2024.132885)
 
@@ -49,10 +49,9 @@ publication available at:
   * Multiple time-steps version additionally includes operation with variable
   heating demands.
   * Greenfield optimization
-  * Existing network available as closed source for now [8. December 2026]. Contact the development team at <mailto:info@topotherm.com> for further information.
+  * Existing networks and multi-period expansion available as closed source for now [8. December 2026]. Contact the development team at <mailto:info@topotherm.com> for further information.
 * Forced and economic expansion of the district heating network to consumers.
 * Supports all solvers of pyomo
-* Plotting functions included
 
 ### Why should I use this?
 
@@ -69,7 +68,7 @@ If you use topotherm, please cite:
 
 ### Requirements
 
-topotherm requires Python 3.10 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
+topotherm requires Python 3.11 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
 in the ``environment.yml`` file in the repository.
 
@@ -134,7 +133,7 @@ cd ../multiple_design_periods
 python run.py    # multiple design periods
 ```
 
-The scripts default to the open-source SCIP solver (`pip install pyscipopt`);
+The scripts default to the open-source HiGHS solver (`pip install highspy`);
 see [Solver](#solver) for the alternatives.
 
 ## Documentation

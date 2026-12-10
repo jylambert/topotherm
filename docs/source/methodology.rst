@@ -47,7 +47,7 @@ To model the thermal behavior of an insulated pipe buried underground the temper
 
 .. math:: 
  
- \Theta_{ij} = \Theta_{i} \cdot \exp\left(\frac{{-\text{l}_{ij}}{-l_{ij}}}{c_p \cdot \dot{m}_{ij} \cdot R_{ij}}\right)
+ \Theta_{ij} = \Theta_{i} \cdot \exp\left(\frac{-\text{l}_{ij}}{c_p \cdot \dot{m}_{ij} \cdot R_{ij}}\right)
 
 
 The combined thermal resistance :math:`R_{ij}` of the pipe and soil per unit length is calculated with the ratio :math:`r` between outer and inner diameter. The buried depth of a pipe :math:`h`, as well as the combined thermal resistance.
@@ -87,7 +87,7 @@ The bidirectionality of the network (two edges per pipe) is explicitly considere
   
   \dot{Q}_{ij,0} - \dot{Q}_{ij,1} -\left(a_{therm} \cdot \dot{Q}_{ij,0} + b_{therm} \cdot \lambda_{ij} \right) \cdot \text{l}_{ij}  = 0  \qquad \forall ij \in \mathcal{A}_{int}
 
-Note: thermal losses are determined by the linear regression coefficients :math:`a_{therm}` and :math:`a_{therm}` while the binary variable :math:`\lambda_{ij}` represents the flow direction of the considered pipe.
+Note: thermal losses are determined by the linear regression coefficients :math:`a_{therm}` and :math:`b_{therm}` while the binary variable :math:`\lambda_{ij}` represents the flow direction of the considered pipe.
 
 * A big-M constraint is formulated to enforce zero thermal power flow if the direction :math:`ij` is not used.
 
@@ -114,7 +114,7 @@ The annuity method distributes investment costs of pipes or heat sources over th
  
   an = \frac{(1+w)^{n_{years}} \cdot w}{(1+w)^{n_{years}} -1}
  
-Finally, the objective function minimizes the district heating network's total investment and operational costs. The investment costs are determined by the linear regression factors :math:`a_{cost}` and :math:`a_{cost}`. By introducing full load hours flh, the investment and operational costs are weighted.
+Finally, the objective function minimizes the district heating network's total investment and operational costs. The investment costs are determined by the linear regression factors :math:`a_{cost}` and :math:`b_{cost}`. By introducing full load hours flh, the investment and operational costs are weighted.
 
 .. math:: 
 
@@ -127,19 +127,17 @@ In order to optimize district heating systems with multiple time steps and chang
 
 The constraints of mts are as follows:
 
-* The heating power balance of each pipe
+* The heating power balance of each pipe (aligned with the STS loss linearization):
 
 .. math:: 
+  
+  \dot{Q}_{ij,0}[t] - \dot{Q}_{ij,1}[t] - \left(a_{therm} \cdot \dot{Q}_{ij,0}[t] + b_{therm} \cdot \lambda_{ij}[t]\right) \cdot \text{l}_{ij} = 0  \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
-  \dot{Q}_{ij,0}[t] - \dot{Q}_{ij,1}[t] - {\dot{Q}_{\text{loss},ij}[t]} = 0  \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T} 
+* Mapping between flow direction in each time step and the pipe building decision (ensuring a built pipe is active in exactly one direction per time step):
 
-* The thermal losses for pipe :math:`ij` need to be modeled as an independent variable and cannot be incorporated into the equation directly.
+.. math::
 
-.. math:: 
-
-  &{\dot{Q}_{\text{loss},ij}[t]} - \dot{Q}_{max,cons} \cdot \lambda_{ij}[t] \leq 0 & \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T} \label{eq:loss_1}\\ &\left(a_{therm} \cdot {\dot{Q}_{\text{cap},ij}} + b_{therm} \cdot \lambda_{ij}[t]\right) \cdot {\text{l}_{ij}} - {\dot{Q}_{\text{loss},ij}[t]} - \dot{Q}_{max,cons} \cdot \left(1-\lambda_{ij}[t]\right) \leq 0 & \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
-
-If the direction 𝑖𝑗 is not used,the first equation ensures that the heat losses equal 0. The second equation enforces the heat loss calculation with the maximal built thermal capacity ̇ 𝑄max according to the flow direction in the pipe.
+  \lambda_{ij}[t] + \lambda_{ji}[t] = \lambda_{\text{built},ij} \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
 * Zero thermal flow if the direction :math:`ij` of a pipe is not used.
 

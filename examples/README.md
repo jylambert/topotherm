@@ -7,33 +7,31 @@ optimization modes.
 
 ## Overview
 
-| Example                   | Script       | Optimization mode | Model            |
-| ------------------------- | ------------ | ----------------- | ---------------- |
-| `single_design_period`    | `run.py`     | `forced`          | single time step |
-| `single_design_period`    | `run_eco.py` | `economic`        | single time step |
-| `multiple_design_periods` | `run.py`     | `forced`          | multiple time steps |
+| Example                   | Script   | Optimization mode                | Model               |
+| ------------------------- | -------- | -------------------------------- | ------------------- |
+| `single_design_period`    | `run.py` | `forced` (or `economic` via `MODE`) | single time step    |
+| `multiple_design_periods` | `run.py` | `forced` (or `economic` via `MODE`) | multiple time steps |
 
 **Forced** requires every consumer to be connected.
 **Economic** lets the model decide which consumers to connect, maximizing
-revenue minus costs.
+revenue minus costs. To run in economic mode, set `MODE = "economic"` in
+`run.py` and adjust `settings.economics.heat_price` as needed.
 
 ## Running the examples
 
 ```bash
 cd examples/single_design_period
-python run.py         # forced mode
-python run_eco.py     # economic mode
+python run.py         # single design period
 
 cd ../multiple_design_periods
-python run.py         # forced mode, multiple design periods
+python run.py         # multiple design periods
 ```
 
 ## Results layout
 
 ```
 single_design_period/results/
-├── forced/        # written by run.py
-└── economic/      # written by run_eco.py
+└── forced/        # written by run.py
 multiple_design_periods/results/
 └── forced/        # written by run.py
 ```
