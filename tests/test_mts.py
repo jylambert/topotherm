@@ -87,6 +87,9 @@ def build_inputs():
     # source_price is indexed (source, time step)
     settings.economics.source_price = [[SOURCE_PRICE] * N_STEPS]
 
+    edges["dn_min"] = np.nan
+    edges["dn_max"] = np.nan
+
     edges = tt.preprocessing.assign_pipe_parameters(edges, settings)
     nodes = tt.utils.load_array_columns(nodes, ["q_snk", "flh_snk"])
     mat = tt.create_matrices.create_matrices_from_gdf(nodes, edges)

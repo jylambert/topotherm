@@ -30,6 +30,8 @@ def build_inputs(settings):
     """Load the district and assign pipe parameters."""
     gdf_nodes = gpd.read_file(DATAPATH / "nodes.gpkg")
     gdf_edges = gpd.read_file(DATAPATH / "edges.gpkg")
+    gdf_edges["dn_min"] = np.nan
+    gdf_edges["dn_max"] = np.nan
     gdf_nodes = tt.utils.load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
     gdf_edges = tt.preprocessing.assign_pipe_parameters(gdf_edges, settings)
     mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
