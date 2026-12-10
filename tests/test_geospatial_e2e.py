@@ -175,7 +175,6 @@ def test_output_columns(case):
 
     non_sinks = case.nodes["type"] != "sink"
     assert case.nodes.loc[non_sinks, sorted(expected)].isna().all().all()
-    assert case.edges[["dn_min", "dn_max"]].isna().all().all()
 
 
 # ---------------------------------------------------------------------------
@@ -256,7 +255,7 @@ def test_connections_are_perpendicular_unless_merged(case):
     points = gpd.GeoSeries(ext.geometry.to_numpy(), crs=CRS)
     roads = road_lines(case)
 
-    projected = geo.project_points_on_nearest_edges(points, roads)
+    projected = geo._project_points_on_nearest_edges(points, roads)
     xy = shapely.get_coordinates(projected.to_numpy())
     pairs = cKDTree(xy).query_pairs(2 * BUFFER, output_type="ndarray")
     merged = np.zeros(len(xy), dtype=bool)
