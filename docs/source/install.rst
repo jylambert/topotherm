@@ -5,7 +5,7 @@ Installation
 Requirements
 --------------------
 
-topotherm requires Python 3.11 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
+topotherm requires Python 3.11 to 3.15. We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
 in the ``environment.yml`` file in the repository.
 
@@ -52,7 +52,7 @@ open-source solvers suffice for smaller districts.
 Gurobi
 ------
 
-The benchmarking results were obtained with the commercial solver gurobi.
+The original benchmarking results were obtained with the commercial solver gurobi.
 A free academic license is available at https://www.gurobi.com/.
 After installing gurobi, the python interface for the corresponding version
 needs to be installed, following the documentation:
@@ -62,7 +62,7 @@ Open Source Alternatives
 ------------------------
 
 You can try the code on smaller districts with several open source solvers,
-such as SCIP. Other popular open-source options are COIN-OR's cbc or HiGHS.::
+such as HiGHS. Other popular open-source options are COIN-OR's cbc or SCIP.::
 
     mamba activate topotherm
-    mamba install -c conda-forge pyscipopt
+    pip install highspy

@@ -4,7 +4,8 @@ Getting Started
 Modeling Workflow
 -----------------
 
-topotherm has a generic modeling workflow. First, describe the district as
+topotherm has a generic modeling workflow, with minimal features relying on files.
+First, describe the district as
 nodes and edges, either as GeoPackage files or as geopandas.GeoDataFrames.
 Then, modify the boundary conditions and settings to the local district ones.
 Finally, the model is created, solved and postprocessed.
@@ -12,7 +13,7 @@ Finally, the model is created, solved and postprocessed.
 Examples
 ---------
 
-Several examples are provided in the `./examples` folder. To run one of the
+Examples are provided in the `./examples` folder. To run one of the
 provided example scripts, run::
 
     cd examples/single_design_period
@@ -63,7 +64,8 @@ value per consumer and time step. In the input files, each sink therefore
 carries the columns ``q_snk_0 ... q_snk_{n-1}`` and
 ``flh_snk_0 ... flh_snk_{n-1}`` (or the array columns ``q_snk`` and
 ``flh_snk`` when using geopandas.GeoDataFrames), with ``n`` the number of
-time steps.
+time steps. This is a rudimentary but simple approach, which will
+be changed in the future.
 
 In the YAML settings file, the economics that vary over time gain one entry
 per time step: ``economics.source_price`` holds one price list per source,
@@ -78,7 +80,7 @@ Input and Output Data Schema
 ----------------------------
 
 All spatial inputs and outputs use standard GIS formats (GeoPackage ``.gpkg``)
-in a projected CRS with meter units (default ``EPSG:25832``).
+in a projected CRS with meter units (default ``EPSG:25832``, be consistent).
 
 Raw GIS inputs (for ``topotherm.geospatial.from_gisfiles``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

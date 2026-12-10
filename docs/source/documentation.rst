@@ -13,7 +13,6 @@ Building the Documentation
 Activate the topotherm environment in your package manager::
 
     conda activate topotherm
-    # or: mamba activate topotherm
     # or: source .venv/bin/activate
 
 Install the documentation dependencies listed in `pyproject.toml`::

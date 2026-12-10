@@ -52,10 +52,10 @@ We recommend conda/mamba, but any virtual env works.
 Coding style & conventions
 --------------------------
 
-- Python version: 3.11–3.15 (3.13 recommended; match project config/CI)
-- Type hints: required in public APIs. Keep them descriptive.
+- Python version: 3.11-3.15 (3.13 recommended; match project config/CI)
+- Type hints: required in public APIs, but not implemented yet.
 - Docstrings: NumPy-style (Sphinx is configured with ``napoleon``).
-- Imports: standard library → third-party → local; avoid unused imports.
+- Imports: standard library → third-party → local. Avoid unused imports.
 - Formatting/linting via ``ruff`` (lint + format), wired up in
   ``.pre-commit-config.yaml``.
 

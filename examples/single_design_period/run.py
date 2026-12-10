@@ -3,8 +3,7 @@
 @author: Jerry Lambert (jerry.lambert@topotherm.com); Amedeo Ceruti
 (amedeo.ceruti@topotherm.com)
 
-This file is used to optimize district heating systems with the tool topotherm
-of the Chair of Energy Systems.
+This file is used to optimize district heating systems with the tool topotherm.
 """
 
 from pathlib import Path
