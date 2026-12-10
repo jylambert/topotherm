@@ -23,6 +23,14 @@ pip install -e ".[dev,docs]"
 pre-commit install
 ```
 
+Or use the local Docker dev container (mounts the repository into `/workspace`):
+
+```bash
+docker compose build
+docker compose run --rm dev           # interactive shell
+docker compose run --rm dev pytest    # run tests
+```
+
 ## Before opening a PR
 
 ```bash

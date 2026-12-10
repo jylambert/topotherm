@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Input-generation examples reorganized into `examples/generating_inputs/district_sts` and `examples/generating_inputs/district_mts`.
 - Tests for the `geospatial` and `create_matrices` modules, updated tests for `hydraulics` and the single time step model, and regression tests plus multi time step and sensitivity coverage for the optimization models.
 - Shared pre- and postprocessing pipeline used by both the single time step (STS) and multiple time step (MTS) models.
+- Local Docker setup (`Dockerfile` with standalone `runtime` and `dev` targets, `compose.yaml`, and `.dockerignore`).
 - This changelog.
 
 ### Changed

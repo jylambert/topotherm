@@ -49,6 +49,14 @@ We recommend conda/mamba, but any virtual env works.
    # (pre-commit is already included in the `dev` extras)
    pre-commit install
 
+Alternatively, use the local Docker dev container (bind-mounts the repository into ``/workspace``):
+
+.. code-block:: bash
+
+   docker compose build
+   docker compose run --rm dev           # interactive shell
+   docker compose run --rm dev pytest    # run tests
+
 Coding style & conventions
 --------------------------
 
@@ -119,7 +127,7 @@ Reporting bugs
 
 Please include:
 
-- Topotherm version and Python version
+- topotherm version and Python version
 - OS, solver, and any relevant dependencies
 - Minimal reproducible example (code + tiny data)
 - Expected vs. actual behavior and full traceback
