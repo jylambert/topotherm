@@ -1,15 +1,15 @@
 """Provides helper functions common to all models."""
 
 
-def annuity(c_i, n):
+def annuity(rate, lifetime):
     """
     Calculate the annuity factor.
 
     Parameters
     ----------
-    c_i : float
+    rate : float
         Interest rate.
-    n : float
+    lifetime : float
         Number of years.
 
     Returns
@@ -29,5 +29,5 @@ def annuity(c_i, n):
     >>> annuity(0.10, 10)
     0.162745...
     """
-    a = ((1 + c_i) ** n * c_i) / ((1 + c_i) ** n - 1)
+    a = ((1 + rate) ** lifetime * rate) / ((1 + rate) ** lifetime - 1)
     return a

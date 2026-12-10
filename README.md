@@ -1,5 +1,11 @@
 # topotherm
 
+[![CI](https://github.com/jylambert/topotherm/actions/workflows/python-package.yml/badge.svg)](https://github.com/jylambert/topotherm/actions/workflows/python-package.yml)
+[![Docs](https://img.shields.io/readthedocs/topotherm/latest)](https://topotherm.readthedocs.io/en/latest/)
+[![Python](https://img.shields.io/badge/python-3.11%E2%80%933.15-blue)](https://github.com/jylambert/topotherm)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![DOI](https://img.shields.io/badge/DOI-10.1016%2Fj.energy.2024.132885-blue)](https://doi.org/10.1016/j.energy.2024.132885)
+
 topotherm is a pyomo-based open-source optimization model for
 district heating network design.
 
@@ -37,16 +43,15 @@ publication available at:
 
 ### Features
 
-* Import/export functions from GIS files, geopandas.GeoDataFrames and pandas.DataFrames.
+* Import functions from GIS files and geopandas.GeoDataFrames.
 * Thermo-hydraulic precalculation models for district heating pipes.
 * Single time-step topology and piping optimization.
   * Multiple time-steps version additionally includes operation with variable
   heating demands.
   * Greenfield optimization
-  * Existing network in development.
+  * Existing networks and multi-period expansion available as closed source for now [8. December 2026]. Contact the development team at <mailto:info@topotherm.com> for further information.
 * Forced and economic expansion of the district heating network to consumers.
 * Supports all solvers of pyomo
-* Plotting functions included
 
 ### Why should I use this?
 
@@ -63,10 +68,9 @@ If you use topotherm, please cite:
 
 ### Requirements
 
-topotherm requires Python 3.10 or higher. We recommend using Anaconda or Mamba to
+topotherm requires Python 3.11 to 3.15 (3.13 recommended). We recommend using Anaconda or Mamba to
 manage the Python environment and dependencies. The required packages are listed
-in the ``environment.yml`` file in the repository and the ``requirements.txt`` file
-for pip installations.
+in the ``environment.yml`` file in the repository.
 
 ### Get the Code
 
@@ -116,14 +120,21 @@ mamba install -c conda-forge pyscipopt
 
 ## Usage
 
-In general, the users need to generate the required input incidence matrices for the district they want to run.
-Some examples are provided in the examples folder. These can be a starting point for
-custom districts.
+A district is defined by GeoPackage files (nodes and edges) plus a YAML settings
+file. The scripts in the examples folder show the full workflow - reading the
+geodata, building the optimization model, solving, and postprocessing - and are
+the recommended starting point for custom districts:
 
 ```bash
-cd examples/one_producer
-python run_sts.py
+cd examples/single_design_period
+python run.py    # single design period, forced build-out
+
+cd ../multiple_design_periods
+python run.py    # multiple design periods
 ```
+
+The scripts default to the open-source HiGHS solver (`pip install highspy`);
+see [Solver](#solver) for the alternatives.
 
 ## Documentation
 
@@ -149,6 +160,8 @@ sphinx-build -b html docs/source docs/build/html
 
 Pull requests and any feedback regarding the code are very welcome. For major
 changes, please open an issue first to discuss what you would like to change.
+See CONTRIBUTING.md and the official documentation for additional
+information.
 
 ## Tests
 

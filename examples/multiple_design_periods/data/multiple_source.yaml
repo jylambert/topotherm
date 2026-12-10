@@ -1,0 +1,35 @@
+water:
+  dynamic_viscosity: 4.041e-4
+  density: 977.76
+  heat_capacity_cp: 4.187e3
+
+ground:
+  thermal_conductivity: 1.2
+  temperature: 10.  # mean undisturbed ground temperature at pipe depth (°C)
+
+temperatures:
+  ambient: -20.
+  supply: 80.
+  return_: 50.
+
+piping:
+  max_pr_loss: 250.
+  roughness: 0.01e-3
+  thermal_conductivity: 0.024
+  depth: 2.
+
+solver:
+  mip_gap: 0.01
+  time_limit: 15000
+
+economics:
+  source_c_inv: [530., 530.]  # Specific investment cost per installed capacity in €/kW
+  source_c_irr: [0.08, 0.08]  # Interest rate for each source
+  source_lifetime: [20, 20]  # years for source investments
+  source_price: [[30.44e-3, 30.44e-3, 30.44e-3, 30.44e-3],
+                 [30.44e-3, 30.44e-3, 30.44e-3, 30.44e-3]]  # Price for heat production at supply in €/kWh
+  heat_price: 0 # Selling Price for heat in €/kWh
+  pipes_c_irr: 0.08  # Interest rate
+  pipes_lifetime: 20  # years for piping investments
+  source_min_power: [0, 0]
+  source_max_power: [600000, 600000]

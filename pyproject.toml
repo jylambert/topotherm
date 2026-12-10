@@ -1,21 +1,20 @@
 [build-system]
-requires = ["setuptools >= 64"]
+requires = ["setuptools >= 77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 
 name = "topotherm"
-version = "0.6.0"
+version = "0.7.0"
 description = "A package to design district heating networks"
 readme = "README.md"
 
 authors = [
-    { name = "Jerry Lambert", email = "jerry.lambert@tum.de"},
-    { name = "Amedeo Ceruti", email = "amedeo.ceruti@tum.de"}
+    { name = "Jerry Lambert", email = "jerry.lambert@topotherm.com"},
+    { name = "Amedeo Ceruti", email = "amedeo.ceruti@topotherm.com"}
 ]
 
 classifiers=[
-        "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3",
         "Topic :: Scientific/Engineering :: District Heating",
     ]
@@ -27,33 +26,27 @@ keywords = [
     "Mixed Integer Linear Programming"
     ]
 
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 
-requires-python = ">=3.10,<=3.13"
+requires-python = ">=3.11,<3.16"
 dependencies = [
     "numpy",
     "pandas",
     "scipy",
-    "networkx",
-    "matplotlib",
     "pyomo > 6.0",
-    "pyarrow >= 14.0.1",
-    "Pillow >= 10.2.0",
     "pyyaml",
     "pydantic",
     "geopandas",
-    "shapely"
+    "shapely",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
     "ruff",
-    "mypy",
     "pre-commit",
-    "black",
-    "isort",
-    "highspy"  # for very small tests only, most uncomplicated install
+    "highspy",
 ]
 docs = [
     "sphinx>=7",
@@ -61,7 +54,6 @@ docs = [
     "sphinx-copybutton",
     "sphinx-autoapi",
     "sphinx-autodoc-typehints",
-    "matplotlib",           # if you want .. plot:: support
     "sphinxcontrib-mermaid" # for mermaid diagrams
 ]
 
@@ -103,11 +95,10 @@ exclude = [
 line-length = 88
 indent-width = 4
 
-# Assume Python 3.13
-target-version = "py313"
+# Minimum supported Python (matches `requires-python` lower bound)
+target-version = "py311"
 
 [tool.ruff.lint]
-# TODO fix pre-commit workflows, including ruff, black and isort
 # Enable Pyflakes (`F`) and a subset of the pycodestyle (`E`) codes by default.
 # Unlike Flake8, Ruff doesn't enable pycodestyle warnings (`W`) or
 # McCabe complexity (`C901`) by default.
@@ -150,13 +141,6 @@ docstring-code-line-length = "dynamic"
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
-
-[tool.mypy]
-python_version = "3.13"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = true
-
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Disallow all relative imports.

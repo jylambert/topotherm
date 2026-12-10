@@ -2,78 +2,97 @@
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pyomo.environ as pyo
 from pytest import approx
 
 import topotherm as tt
+from tests.helpers import (
+    check_solution_consistency,
+    p_max_pipe_const,
+    regression_dicts,
+    run_postprocessing,
+    solve_model,
+)
 
-SOLVERS = ["scip", "gurobi", "cbc", "highs", "cplex", "glpk"]
-R_COSTS = {
-    "power_flow_max_kW": np.array([6.9e04]),
-    "a": 0.018377,
-    "b": 567.335,
-    "power_flow_max_partload": 1,
+DATAPATH = Path(__file__).parent / "test_data"
+CONFIGPATH = DATAPATH / "single_source.yaml"
+
+# Regression values from the example runs (results/sts/{forced,economic})
+EXPECTED = {
+    "forced": {"obj": 1306439.62, "p_source": 2696.10},
+    "economic": {"obj": -67068.73, "p_source": 1613.62},
 }
-R_LOSS = {"a": 4.348e-07, "b": 0.02189}
 
 
-def test_sts_forced(request):
-    """Main function to run the optimization"""
-    solver_name = request.config.getoption("--solver")
-    assert solver_name in SOLVERS, f"Unsupported solver: {solver_name}"
-    # Load the district
-    datapath = Path(__file__).resolve().parent / "test_data"
-    mat = tt.fileio.load(datapath)
+def build_inputs(settings):
+    """Load the district and assign pipe parameters."""
+    gdf_nodes = gpd.read_file(DATAPATH / "nodes.gpkg")
+    gdf_edges = gpd.read_file(DATAPATH / "edges.gpkg")
+    gdf_edges["dn_min"] = np.nan
+    gdf_edges["dn_max"] = np.nan
+    gdf_nodes = tt.utils.load_array_columns(gdf_nodes, ["q_snk", "flh_snk"])
+    gdf_edges = tt.preprocessing.assign_pipe_parameters(gdf_edges, settings)
+    mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
+    return gdf_nodes, gdf_edges, mat
 
-    # import settings
-    settings = tt.settings.load(datapath / "config.yaml")
 
-    model_sets = tt.models.sets.create(mat)
-    model = tt.models.single_timestep.create(
+def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
+    """Create the single time step model for the given optimization mode."""
+    sets = tt.models.sets.create(mat)
+    if q_snk_tot is not None:
+        sets["q_snk_tot"] = q_snk_tot
+
+    inv, loss = regression_dicts(gdf_edges)
+    return tt.models.single_timestep.create(
         matrices=mat,
-        sets=model_sets,
-        regression_inst=R_COSTS,
-        regression_losses=R_LOSS,
+        sets=sets,
+        p_max_pipe_const=p_max_pipe_const(gdf_edges),
+        regression_inst=inv,
+        regression_losses=loss,
         economics=settings.economics,
-        optimization_mode="forced",
+        optimization_mode=mode,
     )
 
-    # Optimization initialization
-    opt = pyo.SolverFactory(solver_name)
-    opt.options["mipgap"] = 0.0001
 
-    result = opt.solve(model, tee=True)
-    assert result.solver.status == pyo.SolverStatus.ok
+def test_sts_forced(solver_name, tmp_path):
+    settings = tt.settings.load(CONFIGPATH)
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    model = build_model(mat, gdf_edges, settings, "forced")
+    solve_model(model, settings, solver_name)
 
-    tt.postprocessing.sts(model, mat, settings)
-    assert pyo.value(model.obj) == approx(-990.8, rel=0.01)
-
-
-def test_sts_eco(request):
-    """Main function to run the optimization"""
-    solver_name = request.config.getoption("--solver")
-    assert solver_name in SOLVERS, f"Unsupported solver: {solver_name}"
-
-    datapath = Path(__file__).resolve().parent / "test_data"
-    mat = tt.fileio.load(datapath)
-    settings = tt.settings.load(datapath / "config.yaml")
-
-    model_sets = tt.models.sets.create(mat)
-    model = tt.models.single_timestep.create(
-        matrices=mat,
-        sets=model_sets,
-        regression_inst=R_COSTS,
-        regression_losses=R_LOSS,
-        economics=settings.economics,
-        optimization_mode="economic",
+    check_solution_consistency(model)
+    assert pyo.value(model.obj) == approx(EXPECTED["forced"]["obj"], rel=0.01)
+    assert pyo.value(model.P_source[0, 0]) == approx(
+        EXPECTED["forced"]["p_source"], rel=0.01
     )
 
-    # Optimization initialization
-    opt = pyo.SolverFactory(solver_name)
-    opt.options["mipgap"] = 0.0001
+    run_postprocessing(model, mat, gdf_nodes, gdf_edges, tmp_path)
 
-    result = opt.solve(model, tee=True)
-    assert result.solver.status == pyo.SolverStatus.ok
-    assert pyo.value(model.obj) == approx(-1436, rel=0.01)
-    tt.postprocessing.sts(model, mat, settings)
+
+def test_sts_eco(solver_name, tmp_path):
+    settings = tt.settings.load(CONFIGPATH)
+    settings.economics.heat_price = 0.20  # same as the economic example
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    model = build_model(mat, gdf_edges, settings, "economic")
+    solve_model(model, settings, solver_name)
+
+    check_solution_consistency(model)
+    assert pyo.value(model.obj) == approx(EXPECTED["economic"]["obj"], rel=0.01)
+    assert pyo.value(model.P_source[0, 0]) == approx(
+        EXPECTED["economic"]["p_source"], rel=0.01
+    )
+
+    run_postprocessing(model, mat, gdf_nodes, gdf_edges, tmp_path)
+
+
+def test_sts_sensitivity(solver_name):
+    settings = tt.settings.load(CONFIGPATH)
+    gdf_nodes, gdf_edges, mat = build_inputs(settings)
+    q_snk_tot = 0.5 * float((mat["q_snk"] * mat["flh_snk"]).sum())
+    model = build_model(mat, gdf_edges, settings, "sensitivity", q_snk_tot)
+    solve_model(model, settings, solver_name)
+
+    check_solution_consistency(model)
+    assert np.isfinite(pyo.value(model.obj))

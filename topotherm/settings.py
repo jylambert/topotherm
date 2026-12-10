@@ -1,10 +1,8 @@
 """This file contains all the settings for the optimization problem and should
 be modified and adapted to each case through a .yaml file (see examples)."""
 
-import logging
 import os
-import warnings
-from typing import Any, List, Union
+from typing import List, Union
 
 import yaml
 from pydantic import BaseModel, Field, computed_field, field_validator
@@ -30,13 +28,18 @@ class Ground(BaseModel, extra="forbid"):
     thermal_conductivity: float = Field(
         default=1.2, gt=0, description="Thermal conductivity of the ground"
     )
+    temperature: float = Field(
+        default=10,
+        gt=-5,
+        description="Mean undisturbed ground temperature at pipe depth in °C",
+    )
 
 
 class Temperatures(BaseModel, extra="forbid"):
     """Temperatures for the linearization of piping, calculation of
     postprocessing."""
 
-    ambient: float = Field(20, description="Ambient temperature in °C")
+    ambient: float = Field(-20, description="Ambient temperature in °C")
     supply: float = Field(70, description="Supply temperature in °C")
     return_: float = Field(55, description="Return temperature in °C")
 
@@ -48,7 +51,7 @@ class PipeDiameter(BaseModel, extra="forbid"):
     inner: float = Field(gt=0, description="Inner diameter in m")
     outer: float = Field(gt=0, description="Outer diameter of steel pipe in m")
     jacket: float = Field(gt=0, description="Outer diameter of the jacket pipe in m")
-    cost: float = Field(ge=0, description="Cost per meter")
+    cost: float = Field(ge=0, description="Specific pipe investment cost in €/m")
 
     @field_validator("outer")
     @classmethod
@@ -106,120 +109,38 @@ class Piping(BaseModel, extra="forbid"):
     depth: float = Field(
         2,
         gt=0.99,
-        description="Depth of buried steel pipes in m (measured from surface to outer)",
+        description="Laying depth of buried pipes in m (measured from surface to pipe axis)",
     )
-
-    def sort_diameters(self):
-        """Automatically sort diameters by inner diameter."""
-        self.diameters = sorted(self.diameters, key=lambda p: p.inner)
-        return self
 
     @computed_field
     @property
     def cost(self) -> list[float]:
-        """Property that returns a list of cost per meter of each pipe
-        diameter, sorted by diameter size
-        """
-        return self.get_diameter_lists()["cost"]
+        """Cost per meter of each pipe diameter, sorted by diameter size."""
+        return [p.cost for p in self.diameters]
 
     @computed_field
     @property
     def inner(self) -> list[float]:
-        """Property that returns a list inner steel pipe diameters in m of each pipe,
-        sorted by diameter size
-        """
-        return self.get_diameter_lists()["inner"]
+        """Inner steel pipe diameters in m, sorted by diameter size."""
+        return [p.inner for p in self.diameters]
 
     @computed_field
     @property
     def outer(self) -> list[float]:
-        """Property that returns a list outer steel pipes diameter in m of each pipe,
-        sorted by diameter size
-        """
-        return self.get_diameter_lists()["outer"]
+        """Outer steel pipe diameters in m, sorted by diameter size."""
+        return [p.outer for p in self.diameters]
 
     @computed_field
     @property
     def jacket(self) -> list[float]:
-        """Property that returns a list outer jacket pipe diameter in m of each pipe,
-        sorted by diameter size
-        """
-        return self.get_diameter_lists()["jacket"]
+        """Outer jacket pipe diameters in m, sorted by diameter size."""
+        return [p.jacket for p in self.diameters]
 
     @computed_field
     @property
     def number_diameters(self) -> int:
         """Number of discrete diameters available."""
         return len(self.diameters)
-
-    def get_by_dn(self, dn: int) -> PipeDiameter | None:
-        """Get a pipe diameter by its DN identifier as int."""
-        for pipe in self.diameters:
-            if pipe.dn == dn:
-                return pipe
-        return None
-
-    def get_diameter_lists(self) -> dict[str, List[float]]:
-        """
-        Get the diameter data as sorted lists (for backward compatibility).
-
-        Returns
-        -------
-        dict[str, list[float]]
-            Dictionary with keys: 'inner', 'outer', 'jacket', 'cost'
-        """
-        return {
-            "inner": [p.inner for p in self.diameters],
-            "outer": [p.outer for p in self.diameters],
-            "jacket": [p.jacket for p in self.diameters],
-            "cost": [p.cost for p in self.diameters],
-        }
-
-    def set_from_dict(self, data: dict[int, dict[str, float]]) -> None:
-        """
-        Set costs, inner, outer, jacket from a dictionary with DN as keys.
-        If a DN is not found, it is added. If it exists, the corresponding
-        property is updated and if not all are defined, the previous value is kept.
-
-        Parameters
-        ----------
-        data : dict[int, dict[str, float]]
-            Dictionary with DN as keys.
-
-        Returns
-        -------
-        None
-        """
-        diameters = []
-        for dn, props in data.items():
-            if dn in self.dns:
-                pipe = self.get_by_dn(dn)
-                if pipe is not None:
-                    pipe.inner = props.get("inner", pipe.inner)
-                    pipe.outer = props.get("outer", pipe.outer)
-                    pipe.jacket = props.get("jacket", pipe.jacket)
-                    pipe.cost = props.get("cost", pipe.cost)
-                    diameters.append(pipe)
-                    logging.debug(
-                        "Updated existing pipe DN%i with properties %s", dn, props
-                    )
-            else:
-                required = ["inner", "outer", "jacket", "cost"]
-                missing = [k for k in required if k not in props]
-                if missing:
-                    raise ValueError(
-                        f"New DN {dn} missing required properties: {missing}"
-                    )
-                diameters.append(
-                    PipeDiameter(
-                        dn=dn,
-                        inner=props["inner"],
-                        outer=props["outer"],
-                        jacket=props["jacket"],
-                        cost=props["cost"],
-                    )
-                )
-        self.diameters = sorted(diameters, key=lambda p: p.inner)
 
     @property
     def dns(self) -> List[str | int]:
@@ -231,7 +152,7 @@ class Solver(BaseModel, extra="forbid"):
     """Solver properties for the optimization problem. Used for the
     optimization model."""
 
-    mip_gap: float = Field(1e-4, ge=0, description="MIP gap")
+    mip_gap: float = Field(1e-4, ge=0, description="MIP gap in -")
     time_limit: int = Field(
         10000, gt=0, description="Time limit for the optimization in seconds"
     )
@@ -245,14 +166,14 @@ class Economics(BaseModel, extra="forbid"):
 
     source_price: List[List[float]] = Field(
         default_factory=lambda: [[80e-3]],
-        description="Variable price for one kW of heat production at supply in €/kW",
+        description="Variable heat production cost at supply in €/kWh (multiplied by full-load hours)",
     )
     source_c_inv: List[float] = Field(
         default_factory=lambda: [0.0],
-        description="Investment costs for each source in €/kW",
+        description="Specific investment cost per installed source capacity in €/kW (annualized via annuity)",
     )
     source_c_irr: List[float] = Field(
-        default_factory=lambda: [0.08], description="Interest rate for sources"
+        default_factory=lambda: [0.08], description="Interest rate for sources in -"
     )
     source_lifetime: List[float] = Field(
         default_factory=lambda: [20.0],
@@ -264,11 +185,14 @@ class Economics(BaseModel, extra="forbid"):
     )
     source_min_power: List[float] = Field(
         default_factory=lambda: [0],
-        description="Maximum installed power for sources in kW",
+        description="Minimum installed power for sources in kW",
     )
 
-    pipes_c_irr: float = Field(0.08, description="Interest rate for pipes")
-    heat_price: float = Field(120e-3, description="Selling price for heat in €/kW")
+    pipes_c_irr: float = Field(0.08, description="Interest rate for pipes in -")
+    heat_price: float = Field(
+        120e-3,
+        description="Selling price for heat in €/kWh (multiplied by full-load hours)",
+    )
     pipes_lifetime: float = Field(
         50.0, description="Lifetime for piping investments in years"
     )
@@ -278,31 +202,12 @@ class Settings(BaseModel, extra="forbid"):
     """Class for the settings of the optimization problem which is passed
     to the regression, optimization model, and postprocessing."""
 
-    water: Water
-    ground: Ground
-    temperatures: Temperatures
-    piping: Piping
-    solver: Solver
-    economics: Economics
-
-    def __init__(
-        self,
-        water: Water = Water(),
-        ground: Ground = Ground(),
-        temperatures: Temperatures = Temperatures(),
-        piping: Piping = Piping(),
-        solver: Solver = Solver(),
-        economics: Economics = Economics(),
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(
-            water=water,
-            ground=ground,
-            temperatures=temperatures,
-            piping=piping,
-            solver=solver,
-            economics=economics,
-        )
+    water: Water = Field(default_factory=Water)
+    ground: Ground = Field(default_factory=Ground)
+    temperatures: Temperatures = Field(default_factory=Temperatures)
+    piping: Piping = Field(default_factory=Piping)
+    solver: Solver = Field(default_factory=Solver)
+    economics: Economics = Field(default_factory=Economics)
 
 
 def load(file_path: Union[str, os.PathLike[str]]) -> Settings:
@@ -321,8 +226,4 @@ def load(file_path: Union[str, os.PathLike[str]]) -> Settings:
     """
     with open(file_path, "r", encoding="utf-8") as file:
         data = yaml.safe_load(file)
-    # check if there are keys which are not in the model
-    for key in data.keys():
-        if key not in Settings.model_fields.keys():
-            warnings.warn(f"Key {key} is not in the model.")
     return Settings(**data)

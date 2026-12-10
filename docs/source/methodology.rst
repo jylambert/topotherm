@@ -43,11 +43,11 @@ An iterative calculation (using SciPy) is performed to determine the maximum vel
   
 After calculating the maximum speed the maximum flow rate can be calculated using :math:`\dot{m} = \rho \cdot v \cdot A` with the pipe's cross-sectional area A.
 
-To model the thermal behavior of an insulated pipe buried underground the temperature difference :math:`\Theta` between the water temperature in the pipe and the outside temperature is introduced:
+To model the thermal behavior of an insulated pipe buried underground the temperature difference :math:`\Theta` between the water temperature in the pipe and the undisturbed ground temperature at pipe depth (``ground.temperature``) is introduced:
 
 .. math:: 
  
- \Theta_{ij} = \Theta_{i} \cdot \exp\left(\frac{{-\text{l}_{ij}}{-l_{ij}}}{c_p \cdot \dot{m}_{ij} \cdot R_{ij}}\right)
+ \Theta_{ij} = \Theta_{i} \cdot \exp\left(\frac{-\text{l}_{ij}}{c_p \cdot \dot{m}_{ij} \cdot R_{ij}}\right)
 
 
 The combined thermal resistance :math:`R_{ij}` of the pipe and soil per unit length is calculated with the ratio :math:`r` between outer and inner diameter. The buried depth of a pipe :math:`h`, as well as the combined thermal resistance.
@@ -87,7 +87,7 @@ The bidirectionality of the network (two edges per pipe) is explicitly considere
   
   \dot{Q}_{ij,0} - \dot{Q}_{ij,1} -\left(a_{therm} \cdot \dot{Q}_{ij,0} + b_{therm} \cdot \lambda_{ij} \right) \cdot \text{l}_{ij}  = 0  \qquad \forall ij \in \mathcal{A}_{int}
 
-Note: thermal losses are determined by the linear regression coefficients :math:`a_{therm}` and :math:`a_{therm}` while the binary variable :math:`\lambda_{ij}` represents the flow direction of the considered pipe.
+Note: thermal losses are determined by the linear regression coefficients :math:`a_{therm}` and :math:`b_{therm}` while the binary variable :math:`\lambda_{ij}` represents the flow direction of the considered pipe.
 
 * A big-M constraint is formulated to enforce zero thermal power flow if the direction :math:`ij` is not used.
 
@@ -114,7 +114,7 @@ The annuity method distributes investment costs of pipes or heat sources over th
  
   an = \frac{(1+w)^{n_{years}} \cdot w}{(1+w)^{n_{years}} -1}
  
-Finally, the objective function minimizes the district heating network's total investment and operational costs. The investment costs are determined by the linear regression factors :math:`a_{cost}` and :math:`a_{cost}`. By introducing full load hours flh, the investment and operational costs are weighted.
+Finally, the objective function minimizes the district heating network's total investment and operational costs. The investment costs are determined by the linear regression factors :math:`a_{cost}` and :math:`b_{cost}`. By introducing full load hours flh, the investment and operational costs are weighted.
 
 .. math:: 
 
@@ -127,19 +127,17 @@ In order to optimize district heating systems with multiple time steps and chang
 
 The constraints of mts are as follows:
 
-* The heating power balance of each pipe
+* The heating power balance of each pipe (aligned with the STS loss linearization):
 
 .. math:: 
+  
+  \dot{Q}_{ij,0}[t] - \dot{Q}_{ij,1}[t] - \left(a_{therm} \cdot \dot{Q}_{ij,0}[t] + b_{therm} \cdot \lambda_{ij}[t]\right) \cdot \text{l}_{ij} = 0  \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
-  \dot{Q}_{ij,0}[t] - \dot{Q}_{ij,1}[t] - {\dot{Q}_{\text{loss},ij}[t]} = 0  \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T} 
+* Mapping between flow direction in each time step and the pipe building decision (ensuring a built pipe is active in exactly one direction per time step):
 
-* The thermal losses for pipe :math:`ij` need to be modeled as an independent variable and cannot be incorporated into the equation directly.
+.. math::
 
-.. math:: 
-
-  &{\dot{Q}_{\text{loss},ij}[t]} - \dot{Q}_{max,cons} \cdot \lambda_{ij}[t] \leq 0 & \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T} \label{eq:loss_1}\\ &\left(a_{therm} \cdot {\dot{Q}_{\text{cap},ij}} + b_{therm} \cdot \lambda_{ij}[t]\right) \cdot {\text{l}_{ij}} - {\dot{Q}_{\text{loss},ij}[t]} - \dot{Q}_{max,cons} \cdot \left(1-\lambda_{ij}[t]\right) \leq 0 & \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
-
-If the direction 𝑖𝑗 is not used,the first equation ensures that the heat losses equal 0. The second equation enforces the heat loss calculation with the maximal built thermal capacity ̇ 𝑄max according to the flow direction in the pipe.
+  \lambda_{ij}[t] + \lambda_{ji}[t] = \lambda_{\text{built},ij} \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
 * Zero thermal flow if the direction :math:`ij` of a pipe is not used.
 
@@ -161,3 +159,54 @@ Objective function:
 
 
 The forced expansion is modified for an economic expansion by eliminating the constraints of all sink connections and modifying the objective function with economic indicators, such as revenue maximization.
+
+Assumptions of the multiple time step formulation
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+ * The flow direction of a pipe is re-decided in every time step (``λ_ij[t]``), while the decision if a pipe is built (``λ_built``) and with it the maximal thermal capacity :math:`\dot{Q}_{\text{cap},ij}`, is taken once for all time steps.
+ * The full load hours of each source are derived automatically as the demand-weighted mean of the sinks per time step.
+ * The same linear regressions for thermal losses and investment costs as in the single time step formulation apply.
+
+Sensitivity formulation
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Both the single and the multiple time step formulation can run in a sensitivity mode (``optimization_mode="sensitivity"``). As in the economic expansion, the constraint that every consumer has to be connected is eliminated: the demand of a consumer only enters the nodal balance if its connection pipe is built. One additional constraint enforces a minimum total amount of delivered heat energy, with the quota :math:`\dot{Q}_{\text{tot}}` provided by the user through the model sets (``q_snk_tot``):
+
+.. math::
+
+  \sum_{c \in \mathcal{N}_c} \lambda_{\text{built},c} \cdot \text{flh}_{c} \cdot \dot{Q}_{c} \geq \dot{Q}_{\text{tot}}
+
+The model then selects the cheapest set of consumers to connect that satisfies the coverage quota. Assumptions:
+
+ * The quota :math:`\dot{Q}_{\text{tot}}` is given in kWh and weighted by the full load hours of each consumer, as in the economic formulation.
+ * The mode is intended for sensitivity analyses of connection decisions; the resulting economics are sensitivity values and should not be used as regression targets.
+
+Units and economic parameters
+-----------------------------
+
+Source of truth is ``topotherm.settings.Economics``. Power is in kW, energy
+(:math:`\dot{Q} \cdot \text{flh}`) in kWh, money in € or €/year:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Quantity
+     - Settings field / YAML key
+     - Unit
+     - Used as
+   * - Heat production cost
+     - ``economics.source_price``
+     - €/kWh
+     - ``P_source[k,t] * source_price[k][t] * flh_src[k,t]`` (OPEX)
+   * - Heat selling price
+     - ``economics.heat_price``
+     - €/kWh
+     - ``heat_price * q_snk * flh_snk`` (revenue)
+   * - Source investment cost
+     - ``economics.source_c_inv``
+     - €/kW_th
+     - ``P_source_inst[k] * source_c_inv[k] * annuity`` (CAPEX)
+   * - Pipe investment cost
+     - ``piping.diameters[].cost``
+     - €/m
+     - regression ``a_cost``, ``b_cost`` per metre, is annualized in the model

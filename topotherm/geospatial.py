@@ -1,0 +1,381 @@
+"""Module to create nodes and edges of district heating networks from GIS files
+or GeoDataFrames."""
+
+import warnings
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import shapely
+from pyproj import CRS
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+from shapely.geometry import MultiPoint
+from shapely.ops import snap, split
+
+from topotherm.utils import flatten_array_columns
+from topotherm._validators import (
+    _validate_geoseries,
+    _validate_sinks,
+    _validate_same_crs,
+    _timestep_columns,
+)
+
+# Tolerances in CRS units (meters, since a projected CRS is required)
+_SNAP_TOL = 1e-6  # snapping split points onto the road network
+_NODE_TOL = 1e-5  # endpoints closer than 2 * _NODE_TOL are merged into one node
+
+
+# ---------------------------------------------------------------------------
+# Geometry helpers
+# ---------------------------------------------------------------------------
+def _cluster_points(xy: np.ndarray, distance: float) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Groups points that are within a distance of each other (transitively).
+
+    Parameters
+    ----------
+    xy : np.ndarray
+        Coordinates of shape (n, 2).
+    distance : float
+        Points closer than or equal to this distance end up in the same cluster.
+
+    Returns
+    -------
+    labels : np.ndarray
+        Cluster label of each point, shape (n,).
+    centers : np.ndarray
+        Mean coordinates of each cluster, shape (n_clusters, 2).
+    """
+    n = len(xy)
+    pairs = cKDTree(xy).query_pairs(r=distance, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+    n_clusters, labels = connected_components(graph, directed=False)
+    counts = np.bincount(labels, minlength=n_clusters)
+    centers = np.column_stack(
+        [
+            np.bincount(labels, weights=xy[:, k], minlength=n_clusters) / counts
+            for k in range(2)
+        ]
+    )
+    return labels, centers
+
+
+def _nearest_edge_lines(points: gpd.GeoSeries, edges: gpd.GeoSeries) -> np.ndarray:
+    """
+    Shortest line from each point to its nearest edge.
+
+    Parameters
+    ----------
+    points : gpd.GeoSeries
+        Validated points.
+    edges : gpd.GeoSeries
+        Validated edges.
+
+    Returns
+    -------
+    np.ndarray
+        Object array of LineStrings in the positional order of points. Each line
+        starts at the point and ends at the nearest point on the nearest edge.
+    """
+    point_geoms = points.to_numpy()
+    edge_geoms = edges.to_numpy()
+    point_pos, edge_pos = shapely.STRtree(edge_geoms).query_nearest(
+        point_geoms, all_matches=False
+    )
+    if len(point_pos) != len(point_geoms):
+        raise RuntimeError("Could not find a nearest edge for every point.")
+    lines = np.empty(len(point_geoms), dtype=object)
+    lines[point_pos] = shapely.shortest_line(
+        point_geoms[point_pos], edge_geoms[edge_pos]
+    )
+    return lines
+
+
+def _project_points_on_nearest_edges(
+    points: gpd.GeoSeries, edges: gpd.GeoSeries
+) -> gpd.GeoSeries:
+    """
+    Projects each point onto its nearest edge
+
+    Parameters
+    ----------
+    points : gpd.GeoSeries
+        Points which should be projected
+    edges : gpd.GeoSeries
+        Edges (LineString or MultiLineString) onto which the points should be projected
+
+    Returns
+    -------
+    projected : gpd.GeoSeries
+        Nearest point on the nearest edge for each point, with the same index as points
+    """
+    _validate_geoseries(points, {"Point"}, "points")
+    _validate_geoseries(edges, {"LineString", "MultiLineString"}, "edges")
+    _validate_same_crs(points, edges, "points", "edges")
+    lines = _nearest_edge_lines(points, edges)
+    return gpd.GeoSeries(
+        shapely.get_point(lines, 1), index=points.index, crs=points.crs
+    )
+
+
+# ---------------------------------------------------------------------------
+# Network creation
+# ---------------------------------------------------------------------------
+def connect_sinks_from_gdfs(
+    sinks: gpd.GeoDataFrame,
+    edges: gpd.GeoDataFrame,
+    sources: gpd.GeoDataFrame,
+    buffer: float = 2.5,
+    crs: str | int | CRS = "EPSG:25832",
+) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
+    """Process geodata of sinks, roads, and sources to create nodes and edges
+    for district heating network optimization. Connects sources and sinks to
+    the road network by shortest path, merges nearby connection points, and
+    splits roads at the connection points.
+
+    Parameters
+    ----------
+    sinks : gpd.GeoDataFrame
+        GeoDataFrame containing heat sink locations (points or polygons, their
+        centroid is used). Needs to have columns for time series data
+        (e.g., ``ts_0``, ``ts_1``, ...) of heating demand in kW and full load
+        hours (e.g., ``flh_0``, ``flh_1``, ...) in h/year. For a single time
+        step, ``ts`` and ``flh`` are sufficient.
+    roads : gpd.GeoDataFrame
+        GeoDataFrame containing the road network (LineString or MultiLineString).
+    sources : gpd.GeoDataFrame
+        GeoDataFrame containing heat source locations (points).
+    buffer : float
+        Buffer radius in meters for aggregating connection points: connection
+        points closer than 2 * buffer are merged.
+    crs : str | int | pyproj.CRS
+        Projected coordinate reference system (units in meters) to which all
+        geodata is reprojected.
+
+    Returns
+    -------
+    gdf_nodes : gpd.GeoDataFrame
+        Node information. Columns: node_id, type ("internal", "source", "sink"),
+        geometry, q_snk and flh_snk (one array per node with one value per time
+        step, NaN for non-sinks).
+    gdf_edges : gpd.GeoDataFrame
+        Edge information. Columns: edge_id, length, geometry, start_node,
+        end_node, dn_min, dn_max.
+
+    Raises
+    ------
+    ValueError
+        If the inputs are invalid, have no CRS, crs is not projected or buffer
+        is not positive.
+    """
+    target_crs = CRS.from_user_input(crs)
+    if not target_crs.is_projected:
+        raise ValueError(
+            f"crs must be a projected CRS with units in meters, got '{target_crs.name}'."
+        )
+    if buffer <= 0:
+        raise ValueError(f"buffer must be positive, got {buffer}.")
+    _validate_sinks(sinks)
+
+    # Reproject all inputs so that crs, buffer and tolerances are valid
+    sinks = sinks.to_crs(target_crs)
+    edges = edges.to_crs(target_crs)
+    sources = sources.to_crs(target_crs)
+
+    edge_lines = edges.geometry.reset_index(drop=True)
+    source_points = sources.geometry.reset_index(drop=True)
+    sink_points = sinks.centroid.reset_index(drop=True)
+    _validate_geoseries(edge_lines, {"LineString", "MultiLineString"}, "edges")
+    _validate_geoseries(source_points, {"Point"}, "sources")
+    _validate_geoseries(sink_points, {"Point"}, "sinks")
+
+    n_src, n_snk = len(source_points), len(sink_points)
+
+    # Sources first, then sinks: same order as in the node table
+    src_snk = gpd.GeoSeries(
+        np.concatenate([source_points.to_numpy(), sink_points.to_numpy()]),
+        crs=target_crs,
+    )
+
+    # 1. Connection points: nearest point on the road network for each source/sink
+    connection_points = _project_points_on_nearest_edges(src_snk, edge_lines)
+
+    # 2. Merge connection points closer than 2 * buffer and project the
+    #    cluster centers back onto the road network
+    _, merged_xy = _cluster_points(
+        shapely.get_coordinates(connection_points.to_numpy()), 2 * buffer
+    )
+    split_points = _project_points_on_nearest_edges(
+        gpd.GeoSeries(shapely.points(merged_xy), crs=target_crs), edge_lines
+    )
+
+    # 3. Split roads at the split points (union_all also nodes roads at crossings)
+    split_multipoint = MultiPoint(list(split_points))
+    snapped_edges = snap(edge_lines.union_all(), split_multipoint, tolerance=_SNAP_TOL)
+    pieces = shapely.get_parts(split(snapped_edges, split_multipoint))
+    pieces = pieces[(shapely.get_type_id(pieces) == 1) & ~shapely.is_empty(pieces)]
+    if len(pieces) == 0:
+        raise ValueError("The road network contains no usable line segments.")
+
+    # 4. Internal nodes: merge segment endpoints closer than 2 * _NODE_TOL
+    start_xy = shapely.get_coordinates(shapely.get_point(pieces, 0))
+    end_xy = shapely.get_coordinates(shapely.get_point(pieces, -1))
+    labels, cluster_xy = _cluster_points(np.vstack([start_xy, end_xy]), 2 * _NODE_TOL)
+    start_lbl, end_lbl = labels[: len(pieces)], labels[len(pieces) :]
+
+    # Segments starting and ending at the same node (closed rings, segments
+    # shorter than the tolerance) cannot carry flow between nodes
+    self_loop = start_lbl == end_lbl
+    n_closed = int((shapely.length(pieces[self_loop]) > 2 * _NODE_TOL).sum())
+    if n_closed:
+        warnings.warn(
+            f"{n_closed} closed road segment(s) start and end at the same node "
+            "and were dropped."
+        )
+    pieces = pieces[~self_loop]
+    start_lbl, end_lbl = start_lbl[~self_loop], end_lbl[~self_loop]
+    if len(pieces) == 0:
+        raise ValueError("The road network contains no usable line segments.")
+
+    # Keep only nodes used by remaining segments, re-indexed from 0
+    used, inverse = np.unique(np.concatenate([start_lbl, end_lbl]), return_inverse=True)
+    inverse = inverse.reshape(-1)
+    internal_xy = cluster_xy[used]
+    n_internal = len(internal_xy)
+    n_road = len(pieces)
+    road_start, road_end = inverse[:n_road], inverse[n_road:]
+
+    # Move segment endpoints exactly onto their node
+    coords, idx = shapely.get_coordinates(pieces, return_index=True)
+    positions = np.arange(n_road)
+    coords[np.searchsorted(idx, positions, side="left")] = internal_xy[road_start]
+    coords[np.searchsorted(idx, positions, side="right") - 1] = internal_xy[road_end]
+    road_geoms = shapely.linestrings(coords, indices=idx)
+
+    node_tree = cKDTree(internal_xy)
+    dist, _ = node_tree.query(shapely.get_coordinates(split_points.to_numpy()))
+    n_unsplit = int((dist > 2 * _NODE_TOL).sum())
+    if n_unsplit:
+        warnings.warn(
+            f"{n_unsplit} connection point(s) could not be inserted into the road "
+            "network; the affected sources/sinks are connected to the nearest "
+            "existing node instead."
+        )
+
+    # 5. Connection edges: each source/sink to its nearest internal node
+    src_snk_xy = shapely.get_coordinates(src_snk.to_numpy())
+    _, nearest = node_tree.query(src_snk_xy)
+    conn_geoms = shapely.linestrings(
+        np.stack([src_snk_xy, internal_xy[nearest]], axis=1)
+    )
+    conn_start = n_internal + np.arange(n_src + n_snk)
+
+    # 6. Nodes: internal, then sources, then sinks
+    node_ids = np.array([f"node_{i:05d}" for i in range(n_internal + n_src + n_snk)])
+    gdf_nodes = gpd.GeoDataFrame(
+        {
+            "node_id": node_ids,
+            "type": ["internal"] * n_internal + ["source"] * n_src + ["sink"] * n_snk,
+        },
+        geometry=np.concatenate([shapely.points(internal_xy), src_snk.to_numpy()]),
+        crs=target_crs,
+    )
+
+    # 7. Edges: road segments, then connection lines
+    edge_geoms = np.concatenate([road_geoms, conn_geoms])
+    gdf_edges = gpd.GeoDataFrame(
+        {
+            "edge_id": [f"edge_{i:05d}" for i in range(len(edge_geoms))],
+            "length": shapely.length(edge_geoms),
+        },
+        geometry=edge_geoms,
+        crs=target_crs,
+    )
+    gdf_edges["start_node"] = node_ids[np.concatenate([road_start, conn_start])]
+    gdf_edges["end_node"] = node_ids[np.concatenate([road_end, nearest])]
+
+    # 8. Heat demand and full load hours per node (NaN for non-sinks)
+    ts_columns = _timestep_columns(sinks.columns, "ts_") or ["ts"]
+    flh_columns = _timestep_columns(sinks.columns, "flh_") or ["flh"]
+    q_snk = np.round(sinks[ts_columns].to_numpy(dtype=float), 2)
+    flh_snk = np.round(sinks[flh_columns].to_numpy(dtype=float), 2)
+
+    n_steps = len(ts_columns)
+    n_other = n_internal + n_src
+    gdf_nodes["q_snk"] = pd.Series(
+        [np.full(n_steps, np.nan) for _ in range(n_other)] + list(q_snk),
+        index=gdf_nodes.index,
+        dtype=object,
+    )
+    gdf_nodes["flh_snk"] = pd.Series(
+        [np.full(n_steps, np.nan) for _ in range(n_other)] + list(flh_snk),
+        index=gdf_nodes.index,
+        dtype=object,
+    )
+
+    return gdf_nodes, gdf_edges
+
+
+def from_gisfiles(
+    inputpaths: dict[str, str | Path],
+    outputpath: str | Path,
+    buffer: float = 2.5,
+    crs: str | int | CRS = "EPSG:25832",
+) -> None:
+    """
+    Creates nodes and edges of a district heating network from a set of GIS
+    files, such as shapefiles or geopackage files. Needs three files as input:
+    edges (street layout), heat sources and heat sinks.
+
+    Parameters
+    ----------
+    inputpaths : dict[str, str | Path]
+        Paths to the geodata files for the street layout, heat sinks and heat
+        sources. Each file needs to be formatted correctly and have a CRS set.
+        Example:
+        {"edges": "path/to/edges.shp",
+        "sinks": "path/to/sinks.shp",
+        "sources": "path/to/sources.gpkg"}
+    outputpath : str | Path
+        Path to the result folder
+    buffer : float
+        Radius of the buffer in meters, which is used to aggregate connection points
+    crs : str | int | pyproj.CRS
+        Projected coordinate reference system to which all files are projected.
+        Default is "EPSG:25832" (ETRS89 / UTM zone 32N)
+
+    Returns
+    -------
+    None
+        Saves nodes.gpkg and edges.gpkg to outputpath. The array columns q_snk
+        and flh_snk are written as one column per time step
+        (q_snk_0, q_snk_1, ..., flh_snk_0, ...).
+    """
+    required = {"edges", "sinks", "sources"}
+    missing = required - inputpaths.keys()
+    if missing:
+        raise ValueError(
+            f"inputpaths keys {list(inputpaths)} are missing {sorted(missing)}; "
+            f"required are {sorted(required)}."
+        )
+    outputpath = Path(outputpath)
+
+    # Loading GIS files
+    sinks = gpd.read_file(inputpaths["sinks"])
+    edges = gpd.read_file(inputpaths["edges"])
+    sources = gpd.read_file(inputpaths["sources"])
+
+    # Processing geodata
+    gdf_nodes, gdf_edges = connect_sinks_from_gdfs(
+        sinks, edges, sources, buffer=buffer, crs=crs
+    )
+
+    # Saving results
+    outputpath.mkdir(parents=True, exist_ok=True)
+    gdf_edges.to_file(outputpath / "edges.gpkg")
+    flatten_array_columns(gdf_nodes, ["q_snk", "flh_snk"]).to_file(
+        outputpath / "nodes.gpkg"
+    )

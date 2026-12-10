@@ -1,480 +1,213 @@
-"""
-Postprocessing of the results from the optimization. This includes the
-calculation of the diameter and mass flow of the pipes, and the elimination of
-unused pipes and nodes.
-
-"""
-
-from typing import Tuple
-
-import networkx as nx
-import numpy as np
 import pandas as pd
+import numpy as np
 import pyomo.environ as pyo
 
-from topotherm.hydraulic import calculate_hydraulics_from_power
-from topotherm.settings import Settings
+from topotherm.utils import model_to_df, flatten_array_columns
+
+NODE_ARRAY_COLUMNS = [
+    "q_snk",
+    "flh_snk",
+    "q_snk_built",
+    "flh_snk_built",
+    "flh_src_inst",
+    "p_src",
+]
+EDGE_ARRAY_COLUMNS = ["P_loss", "direction"]
 
 
-def sts(model: pyo.ConcreteModel, matrices: dict, settings: Settings):
+def _as_array_column(values: np.ndarray, index: pd.Index) -> pd.Series:
+    """2D array as an object column with one 1D array per row."""
+    return pd.Series(list(values), index=index, dtype=object)
+
+
+def _values(component, index, steps=None) -> np.ndarray:
     """
-    Postprocessing for the single time step model. This includes the
-    calculation of the diameter and velocity of the pipes and the elimination
-    of unused pipes and nodes.
+    Values of an indexed pyomo Var or Expression as an array.
 
     Parameters
     ----------
-    model : pyo.ConcreteModel
-        Solved Pyomo model.
-    matrices : dict
-        Dictionary containing the matrices.
-    settings : Settings
-        Settings for the optimization.
+    component : pyomo Var or Expression
+        Indexed by ``i`` or, if steps is given, by ``(i, t)``.
+    index : iterable
+        Indices ``i`` in the desired order, e.g. ``model.set_n_i``.
+    steps : iterable, optional
+        Time steps ``t`` in the desired order, e.g. ``model.set_t``.
 
     Returns
     -------
-    dict
-        Optimal variables and postprocessed data.
+    np.ndarray
+        Shape (len(index),) or, if steps is given, (len(index), len(steps)).
     """
-
-    # Get the values from the model
-    p_ij = np.array(pyo.value(model.P["ij", "in", :, :]))
-    p_ji = np.array(pyo.value(model.P["ji", "in", :, :]))
-    p_source_inst = np.array(pyo.value(model.P_source_inst[:]))
-    p_source = np.array(pyo.value(model.P_source[:, :]))
-
-    # flow direction, binary
-    lambda_ij = np.around(np.array(pyo.value(model.lambda_["ij", :])), 0)
-    lambda_ji = np.around(np.array(pyo.value(model.lambda_["ji", :])), 0)
-    lambda_sum = lambda_ij + lambda_ji
-
-    q_c_opt = np.zeros([matrices["a_c"].shape[1], len(model.set_t)])
-    flh_c_opt = np.zeros([matrices["a_c"].shape[1], len(model.set_t)])
-
-    for d, e in model.cons:
-        if d == "ij":
-            # edge in incidence matrix where pipe exits into node n (==-1)
-            a_i_idx = np.where(matrices["a_i"][:, e] == -1)
-            # location where a_i_idx is connected to a_c
-            a_c_idx = np.where(matrices["a_c"][a_i_idx[0], :][0] == 1)
-            if len(a_i_idx) != 1 or len(a_c_idx) != 1:
-                raise ValueError("Error in the incidence matrix!")
-            # assign the heat demand to the connected consumer if lambda is 1
-            q_c_opt[a_c_idx[0], :] = lambda_ij[e] * matrices["q_c"][a_c_idx[0], :]
-            flh_c_opt[a_c_idx[0], :] = (
-                lambda_ij[e] * matrices["flh_sinks"][a_c_idx[0], :]
-            )
-        elif d == "ji":
-            a_i_idx = np.where(matrices["a_i"][:, e] == 1)
-            a_c_idx = np.where(matrices["a_c"][a_i_idx[0], :][0] == 1)
-            if len(a_i_idx) != 1 or len(a_c_idx) != 1:
-                raise ValueError("Error in the incidence matrix!")
-            q_c_opt[a_c_idx[0], :] = lambda_ji[e] * matrices["q_c"][a_c_idx[0], :]
-            flh_c_opt[a_c_idx[0], :] = (
-                lambda_ji[e] * matrices["flh_sinks"][a_c_idx[0], :]
-            )
-
-    # Remove nonzero elements row-wise
-    q_c_opt = q_c_opt[q_c_opt.any(axis=1)]
-    flh_c_opt = flh_c_opt[flh_c_opt.any(axis=1)]
-
-    # Postprocessing producers
-    if np.shape(matrices["a_p"])[1] == 1:
-        p_source_inst_opt = p_source_inst
-        p_source_opt = p_source
-        flh_s_opt = matrices["flh_sources"]
-    else:
-        # clean up the sources to exclude 0 power sources
-        p_source_inst_opt = p_source_inst[p_source_inst != 0]
-        p_source_opt = p_source[p_source_inst != 0]
-        flh_s_opt = matrices["flh_sources"][p_source_inst != 0, :]
-
-    # Adjust Incidence Matrix for further postprocessing
-    for q, _ in enumerate(lambda_ij):
-        # if not active, all is 0
-        if lambda_ij[q] == 0 and lambda_ji[q] == 0:
-            matrices["a_i"][:, q] = 0
-            matrices["l_i"][q] = 0
-        # if opposite direction operational, switch a_i with -1 and switch
-        # values lambda_ij for ji. This is necessary for the postprocessing.
-        elif lambda_ji[q] == 1:
-            matrices["a_i"][:, q] = matrices["a_i"][:, q] * (-1)
-
-    p_lin = p_ij + p_ji  # Power of the pipes
-
-    # drop entries with 0 in the incidence matrix to reduce size
-    valid_columns = matrices["a_i"].any(axis=0)
-    valid_rows = matrices["a_i"].any(axis=1)
-
-    p_lin_opt = p_lin[valid_columns]
-    pos_opt = matrices["positions"][valid_rows, :]
-    a_c_opt = matrices["a_c"][valid_rows, :]
-    a_c_opt = a_c_opt[:, a_c_opt.any(axis=0)]
-    a_p_opt = matrices["a_p"][valid_rows, :]
-    a_i_opt = matrices["a_i"][valid_rows, :][:, valid_columns]
-    l_i_opt = matrices["l_i"][valid_columns]
-
-    m_lin, d_lin, v_lin = calculate_hydraulics_from_power(
-        power=p_lin_opt, settings=settings
+    if steps is None:
+        return np.array([pyo.value(component[i]) for i in index], dtype=float)
+    return np.array(
+        [[pyo.value(component[i, t]) for t in steps] for i in index], dtype=float
     )
 
-    res = {
-        "a_i": a_i_opt,
-        "a_p": a_p_opt,
-        "a_c": a_c_opt,
-        "q_c": q_c_opt,
-        "l_i": l_i_opt,
-        "d_i_0": d_lin,
-        "m_i_0": m_lin,
-        "positions": pos_opt,
-        "p": p_lin_opt,
-        "flh_c_opt": flh_c_opt,
-        "flh_s_opt": flh_s_opt,
-        "p_s_inst_opt": p_source_inst_opt,
-        "p_s_opt": p_source_opt,
-        "lambda_b_orig": lambda_sum,
-        "v_lin": v_lin,
-    }
 
-    return res
-
-
-def mts(model: pyo.ConcreteModel, matrices: dict, settings: Settings) -> dict:
+def postprocess_edges(model, gdf_edges):
     """
-    Postprocessing for the multiple time step model. This includes the
-    calculation of the diameter and velocity of the pipes and the elimination
-    of unused pipes and nodes.
-
-    Parameters
-    ----------
-    model : pyo.ConcreteModel
-        Solved Pyomo model.
-    matrices : dict
-        Dictionary containing the matrices.
-    settings : Settings
-        Settings for the optimization.
+    Add installed capacity, losses and direction per time step, built status
+    and costs to the edges. Works for the single and the multiple time step
+    model.
 
     Returns
     -------
-    dict
-        Optimal variables and postprocessed data.
+    gdf_edges : gpd.GeoDataFrame
+        Edges with result columns; P_loss and direction hold one array per
+        edge (one value per time step, NaN for edges that are not built).
     """
+    edges = list(model.set_n_i)
+    steps = list(model.set_t)
+    if len(edges) != len(gdf_edges):
+        raise ValueError(
+            f"The model has {len(edges)} edges, gdf_edges has {len(gdf_edges)}."
+        )
 
-    # Get the values from the model
-    p_ij = np.reshape(
-        np.array(pyo.value(model.P["ij", "in", :, :])), (-1, matrices["q_c"].shape[1])
+    built_value = _values(model.is_built, edges)
+    is_built = built_value > 0.5
+    built_mask = is_built[:, None]
+
+    # losses per time step: (in - out) in both directions
+    p = model.P
+    p_loss = np.array(
+        [
+            [
+                pyo.value(
+                    p["ij", "in", j, t]
+                    - p["ij", "out", j, t]
+                    + p["ji", "in", j, t]
+                    - p["ji", "out", j, t]
+                )
+                for t in steps
+            ]
+            for j in edges
+        ]
     )
-    p_ji = np.reshape(
-        np.array(pyo.value(model.P["ji", "in", :, :])), (-1, matrices["q_c"].shape[1])
+    direction = np.around(_values(model.direction, edges, steps))
+
+    fix_ann = np.where(is_built, _values(model.pipe_capex_fix, edges), np.nan)
+    var_ann = np.where(is_built, _values(model.pipe_capex_var, edges), np.nan)
+
+    gdf_edges["P_inst"] = np.where(
+        is_built, _values(model.pipe_capacity, edges), np.nan
     )
-    p_cap = np.array(pyo.value(model.P_cap[:]))
-    p_source_inst = np.array(pyo.value(model.P_source_inst[:]))
-    p_source = np.array(pyo.value(model.P_source[:, :]))
-
-    # flow direction, binary
-    lambda_ij = np.reshape(
-        np.around(np.array(pyo.value(model.lambda_["ij", :, :])), 0),
-        (-1, matrices["q_c"].shape[1]),
+    gdf_edges["P_loss"] = _as_array_column(
+        np.where(built_mask, p_loss, np.nan), gdf_edges.index
     )
-    lambda_ji = np.reshape(
-        np.around(np.array(pyo.value(model.lambda_["ji", :, :])), 0),
-        (-1, matrices["q_c"].shape[1]),
+    gdf_edges["direction"] = _as_array_column(
+        np.where(built_mask, direction, np.nan), gdf_edges.index
     )
-    # built pipes
-    lambda_b = np.around(np.array(pyo.value(model.lambda_b[:])), 0)
+    gdf_edges["built"] = built_value
+    gdf_edges["is_built"] = is_built
 
-    q_c_opt = np.zeros([matrices["a_c"].shape[1], len(model.set_t)])
-    flh_c_opt = np.zeros([matrices["a_c"].shape[1], len(model.set_t)])
-
-    # Exclude non-connected consumers in Q_c, only affects the economic case
-    # Check for consumers connected in direction ij
-    for d, e in model.cons:
-        if d == "ij":
-            # edge in incidence matrix where pipe exits into node n (==-1)
-            a_i_idx = np.where(matrices["a_i"][:, e] == -1)
-            # location where a_i_idx is connected to a_c
-            a_c_idx = np.where(matrices["a_c"][a_i_idx[0], :][0] == 1)
-            if len(a_i_idx) != 1 or len(a_c_idx) != 1:
-                raise ValueError("Error in the incidence matrix!")
-            # assign the heat demand to the connected consumer if lambda is 1
-            q_c_opt[a_c_idx[0], :] = lambda_b[e] * matrices["q_c"][a_c_idx[0], :]
-            flh_c_opt[a_c_idx[0], :] = (
-                lambda_b[e] * matrices["flh_sinks"][a_c_idx[0], :]
-            )
-        elif d == "ji":
-            a_i_idx = np.where(matrices["a_i"][:, e] == 1)
-            a_c_idx = np.where(matrices["a_c"][a_i_idx[0], :][0] == 1)
-            if len(a_i_idx) != 1 or len(a_c_idx) != 1:
-                raise ValueError("Error in the incidence matrix!")
-            q_c_opt[a_c_idx[0], :] = lambda_b[e] * matrices["q_c"][a_c_idx[0], :]
-            flh_c_opt[a_c_idx[0], :] = (
-                lambda_b[e] * matrices["flh_sinks"][a_c_idx[0], :]
-            )
-
-    # Remove nonzero elements row-wise
-    q_c_opt = q_c_opt[q_c_opt.any(axis=1)]
-    flh_c_opt = flh_c_opt[flh_c_opt.any(axis=1)]
-
-    # Postprocessing producers
-    if np.shape(matrices["a_p"])[1] == 1:
-        p_source_inst_opt = p_source_inst
-        p_source_opt = p_source
-        flh_s_opt = matrices["flh_sources"]
-    else:
-        p_source_inst_opt = p_source_inst[p_source_inst != 0]
-        p_source_opt = p_source[p_source_inst != 0, :]
-        flh_s_opt = matrices["flh_sources"][p_source_inst != 0, :]
-
-    # Adaption of Incidence Matrix for further postprocessing
-    for q in model.set_n_i:
-        # if not active, all is 0
-        if lambda_b[q] == 0:
-            matrices["a_i"][:, q] = 0
-            matrices["l_i"][q] = 0
-        # if opposite direction operational, switch a_i with -1 and switch
-        # values lambda_ij for ji. This is necessary for the postprocessing.
-        elif (lambda_b[q] == 1) & (lambda_ji[q, 0] == 1):
-            matrices["a_i"][:, q] = matrices["a_i"][:, q] * (-1)
-            lambda_ij[q, np.where(lambda_ij[q, 1:] == 0)[0]] = 1
-            lambda_ji[q, np.where(lambda_ji[q, 1:] == 1)[0]] = 0
-
-    p_lin = p_cap  # Capacity of the pipes
-
-    # drop entries with 0 in the incidence matrix to reduce size
-    valid_columns = matrices["a_i"].any(axis=0)
-    valid_rows = matrices["a_i"].any(axis=1)
-
-    p_lin_opt = p_lin[valid_columns]
-    p_ij_opt = p_ij[valid_columns, :]
-    p_ji_opt = p_ji[valid_columns, :]
-    lambda_ij_opt = lambda_ij[valid_columns, :]
-    lambda_ji_opt = lambda_ji[valid_columns, :]
-    pos_opt = matrices["positions"][valid_rows, :]
-    a_c_opt = matrices["a_c"][valid_rows, :]
-    a_c_opt = a_c_opt[:, a_c_opt.any(axis=0)]
-    a_p_opt = matrices["a_p"][valid_rows, :]
-    a_i_opt = matrices["a_i"][valid_rows, :][:, valid_columns]
-    l_i_opt = matrices["l_i"][valid_columns]
-
-    m_lin, d_lin, v_lin = calculate_hydraulics_from_power(
-        power=p_lin_opt, settings=settings
+    # Track costs
+    gdf_edges["fixed_cost_ann"] = fix_ann
+    gdf_edges["fixed_cost"] = fix_ann / model.annuity_pipes
+    gdf_edges["variable_cost_ann"] = var_ann
+    gdf_edges["variable_cost"] = var_ann / model.annuity_pipes
+    gdf_edges["total_cost"] = gdf_edges["variable_cost"] + gdf_edges["fixed_cost"]
+    gdf_edges["total_cost_ann"] = (
+        gdf_edges["variable_cost_ann"] + gdf_edges["fixed_cost_ann"]
     )
 
-    res = {
-        "a_i": a_i_opt,
-        "a_p": a_p_opt,
-        "a_c": a_c_opt,
-        "q_c": q_c_opt,
-        "l_i": l_i_opt,
-        "lambda_b_orig": lambda_b,
-        "lambda_ij_opt": lambda_ij_opt,
-        "lambda_ji_opt": lambda_ji_opt,
-        "d_i_0": d_lin,
-        "m_i_0": m_lin,
-        "positions": pos_opt,
-        "p": p_lin_opt,
-        "p_ij": p_ij_opt,
-        "p_ji": p_ji_opt,
-        "flh_c_opt": flh_c_opt,
-        "flh_s_opt": flh_s_opt,
-        "p_s_inst_opt": p_source_inst_opt,
-        "p_s_opt": p_source_opt,
-        "v_lin": v_lin,
-    }
-
-    return res
+    return gdf_edges
 
 
-def to_networkx_graph(matrices: dict) -> nx.DiGraph:
+def postprocess_nodes(model, mat, gdf_nodes, gdf_edges):
     """
-    Convert incidence matrices to a directed NetworkX graph.
-    Includes the nodes and edges of the district, their length, and, if
-    available, installed diameter, and power.
+    Add installed source capacity, operation and energy, and the connection
+    status and energy of the sinks to the nodes. Works for the single and the
+    multiple time step model. Needs gdf_edges with the column is_built.
 
-    Parameters
-    ----------
-    matrices : dict
-        Dictionary containing the incidence matrices as output by ``topotherm.postprocessing.sts`` or as input to the model.
+    Per-time-step values (flh_src_inst, p_src, q_snk_built, flh_snk_built) are
+    one array per node, NaN where not applicable. Energies are summed over all
+    time steps.
 
     Returns
     -------
-    nx.DiGraph
-        NetworkX directed graph.
+    gdf_nodes : gpd.GeoDataFrame
+        Nodes with result columns.
     """
-    G = nx.DiGraph()
+    steps = list(model.set_t)
+    sources = list(model.set_n_p)
+    no_values = np.full((len(gdf_nodes), len(steps)), np.nan)
 
-    # Add the nodes to the graph
-    sums = matrices["a_c"].sum(axis=1)
-    prod = matrices["a_p"].T.sum(axis=0)
-    ges = (sums + prod).flatten()
-    ges = (sums + prod).flatten()
-
-    positions = matrices["positions"]  # Avoid redundant indexing
-    colors = np.where(
-        ges == 1,
-        "Red",
-        np.where(ges == 0, "Green", np.where(ges <= -1, "Orange", None)),
-    )
-    types = np.where(
-        ges == 1,
-        "consumer",
-        np.where(ges == 0, "internal", np.where(ges <= -1, "source", None)),
-    )
-
-    for q in range(len(ges)):
-        if colors[q]:  # Skip nodes that don't match any category
-            G.add_node(
-                q, color=colors[q], type_=types[q], x=positions[q, 0], y=positions[q, 1]
-            )
-
-    sources = np.argmax(
-        matrices["a_i"] == 1, axis=0
-    )  # First occurrence of 1 in each column
-    targets = np.argmax(
-        matrices["a_i"] == -1, axis=0
-    )  # First occurrence of -1 in each column
-
-    # Get existing to allow solved and unsolved incidence matrices
-    _data = ["l_i", "d_i_0", "p"]
-    available_data = [k for k in _data if k in matrices.keys()]
-    available_matrices = [matrices[k].flatten() for k in available_data]
-    edges = np.column_stack([sources, targets] + available_matrices)
-
-    # hacky solution, should maybe work directly with networkx functions
-    # TODO
-    for row in edges:
-        u, v = row[0].astype(int), row[1].astype(int)
-        data = {}
-        idx = 2  # start after u, v
-
-        for key in available_data:
-            val = row[idx]
-            idx += 1
-
-            if key == "l_i":
-                data["l"] = val
-            elif key == "d_i_0":
-                data["d"] = val
-            elif key == "p":
-                data["p"] = val
-                if val == 0:  # Skip edges with p == 0
-                    break
-        else:
-            # Only add edge if loop didn’t break (i.e., p != 0 or p not present)
-            G.add_edge(u, v, **data)
-
-    return G
-
-
-def to_dataframe(
-    matrices_optimal: dict, matrices_init: dict
-) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """
-    Export the postprocessed, optimal district as pandas DataFrames.
-    Includes the nodes and edges of the district, their length, installed
-    diameter, and power.
-
-    Parameters
-    ----------
-    matrices_optimal : dict
-        Solved and cleaned matrices as output by
-        ``topotherm.postprocessing.sts``.
-    matrices_init : dict
-        Original matrices as output by ``topotherm.fileio.load``.
-
-    Returns
-    -------
-    nodes : pd.DataFrame
-        DataFrame of nodes.
-    edges : pd.DataFrame
-        DataFrame of edges.
-    """
-    nodes = pd.DataFrame(
-        index=range(matrices_optimal["a_i"].shape[0]),
-        columns=["type_", "x", "y", "demand", "total_installed_power"],
-        data=None,
-    )
-
-    sum_ac = matrices_optimal["a_c"].sum(axis=1)
-    sum_ap = matrices_optimal["a_p"].T.sum(axis=0)
-    total_sum = np.array(sum_ac + sum_ap).flatten()
-
-    # Assign types based on the sum of incidence matrices
-    nodes["type_"] = [
-        "sink" if x == 1 else "internal" if x == 0 else "source" for x in total_sum
+    # Sources: row position in a_src = node position, column = source index
+    src_pos, src_idx = np.nonzero(mat["a_src"] == -1)
+    src_rows = gdf_nodes.index[src_pos]
+    gdf_nodes.loc[src_rows, "p_src_inst"] = _values(model.P_source_inst, sources)[
+        src_idx
     ]
-    nodes["x"] = matrices_optimal["positions"][:, 0]
-    nodes["y"] = matrices_optimal["positions"][:, 1]
 
-    # TODO: inherit in some way the consumer and producer id so that you don't have to search for it
-    # in the original matrices, reducing the need to import them.
-    sources_nodes = nodes.type_ == "source"
-    positions_sources = nodes.loc[sources_nodes, ["x", "y"]].values
-    matches = np.all(
-        matrices_init["positions"][:, None, :] == positions_sources[None, :, :], axis=2
-    )
-    original_source_nodes = np.where(matches)[0]
-    original_source_prods = np.where(
-        matrices_init["a_p"][original_source_nodes, :] == -1
-    )[1]
-    # assume that we want to write out the total sum of installed power for each source
-    # inherent limitation of the dataframe structure, only one dimensional data possible
-    nodes.loc[sources_nodes, "total_installed_power"] = matrices_optimal[
-        "p_s_inst_opt"
-    ][original_source_prods].sum()
+    # flh_src and operating power have shape (n_sources, n_steps)
+    flh_src = no_values.copy()
+    flh_src[src_pos] = mat["flh_src"][src_idx]
+    p_src = no_values.copy()
+    p_src[src_pos] = _values(model.P_source, sources, steps)[src_idx]
 
-    consumer_nodes = nodes[nodes.type_ == "sink"].index
-    positions_consumers = nodes.loc[consumer_nodes, ["x", "y"]].values
-    matches = np.all(
-        matrices_init["positions"][:, None, :] == positions_consumers[None, :, :],
-        axis=2,
-    )
-    original_consumer_nodes = np.where(matches)[0]
-    original_consumer_edges = np.where(
-        matrices_init["a_c"][original_consumer_nodes, :] == 1
-    )[1]
-    nodes.loc[consumer_nodes, "demand"] = (
-        (matrices_init["q_c"] * matrices_init["flh_sinks"])[original_consumer_edges]
-        .sum(axis=1)
-        .squeeze()
-    )
-    nodes.loc[consumer_nodes, "total_installed_power"] = (
-        (matrices_init["q_c"])[original_consumer_edges].max(axis=1).squeeze()
-    )
-    if (
-        abs(
-            nodes.loc[consumer_nodes, "total_installed_power"].sum()
-            - matrices_optimal["q_c"].max(axis=1).sum()
-        )
-        > 1e-3
-    ):
-        raise ValueError(
-            f'Error in the incidence matrix! Demand {nodes.demand.sum()} != total demand {matrices_optimal["q_c"].sum()}'
-        )
+    gdf_nodes["flh_src_inst"] = _as_array_column(flh_src, gdf_nodes.index)
+    gdf_nodes["p_src"] = _as_array_column(p_src, gdf_nodes.index)
+    # energy summed over all time steps, as in opex_source of both models
+    gdf_nodes["e_src_inst"] = (p_src * flh_src).sum(axis=1)
 
-    edges = pd.DataFrame()
-    edges["start_node"] = np.argmax(matrices_optimal["a_i"] == 1, axis=0)
-    edges["end_node"] = np.argmax(matrices_optimal["a_i"] == -1, axis=0)
-    edges["x_start"] = matrices_optimal["positions"][edges["start_node"], 0]
-    edges["y_start"] = matrices_optimal["positions"][edges["start_node"], 1]
-    edges["x_end"] = matrices_optimal["positions"][edges["end_node"], 0]
-    edges["y_end"] = matrices_optimal["positions"][edges["end_node"], 1]
-    edges["length"] = matrices_optimal["l_i"]
-    edges["diameter"] = matrices_optimal["d_i_0"]
-    edges["power"] = matrices_optimal["p"]
-    edges.loc[:, "to_consumer"] = edges["end_node"].map(nodes["type_"]).eq("sink")
-    edges.loc[:, "from_consumer"] = edges["start_node"].map(nodes["type_"]).eq("sink")
-    if edges.to_consumer.sum() + edges.from_consumer.sum() != len(
-        matrices_optimal["q_c"]
-    ):
-        raise ValueError(
-            f"Error in the incidence matrix! To consumer {edges.to_consumer.sum()}"
-            f" + from_consumer {edges.from_consumer.sum()}"
-            f" != total consumers {len(matrices_optimal["q_c"])}"
-        )
-    if edges.from_consumer.sum() > 0:
-        raise ValueError(
-            f"Error in the incidence matrix! From consumer {edges.from_consumer.sum()}"
-            " is not 0 for single time steps"
-        )
-    return nodes, edges
+    # Sinks: connected if they are an endpoint of a built edge
+    built_edges = gdf_edges[gdf_edges["is_built"]]
+    built_node_ids = set(built_edges["start_node"]) | set(built_edges["end_node"])
+
+    is_sink = gdf_nodes["type"] == "sink"
+    gdf_nodes["is_connected"] = is_sink & gdf_nodes["node_id"].isin(built_node_ids)
+
+    q_snk = np.vstack(gdf_nodes["q_snk"].to_numpy())
+    flh_snk = np.vstack(gdf_nodes["flh_snk"].to_numpy())
+    connected = gdf_nodes["is_connected"].to_numpy()[:, None]
+    q_snk_built = np.where(connected, q_snk, np.nan)
+    flh_snk_built = np.where(connected, flh_snk, np.nan)
+
+    gdf_nodes["q_snk_built"] = _as_array_column(q_snk_built, gdf_nodes.index)
+    gdf_nodes["flh_snk_built"] = _as_array_column(flh_snk_built, gdf_nodes.index)
+
+    # energy summed over all time steps (NaN for non-sinks / not connected)
+    gdf_nodes["e_snk_built"] = (q_snk_built * flh_snk_built).sum(axis=1)
+    gdf_nodes["e_snk"] = (q_snk * flh_snk).sum(axis=1)
+
+    return gdf_nodes
+
+
+def save_results(model, gdf_nodes, gdf_edges, outputpath):
+    """
+    Save model results, all edges and nodes, and the built ones.
+
+    Array columns are written as one column per time step
+    (e.g. q_snk_0, q_snk_1, ...), since GIS formats have no array type.
+
+    Parameters
+    ----------
+    model : pyo.ConcreteModel
+        Solved model.
+    gdf_nodes : gpd.GeoDataFrame
+        Nodes with result columns from postprocess_nodes.
+    gdf_edges : gpd.GeoDataFrame
+        Edges with result columns from postprocess_edges.
+    outputpath : Path
+        Result folder.
+    """
+    dfres = model_to_df(model)
+    dfres.to_csv(outputpath / "results.csv", sep=";")
+
+    edges_out = flatten_array_columns(
+        gdf_edges, [c for c in EDGE_ARRAY_COLUMNS if c in gdf_edges.columns]
+    )
+    nodes_out = flatten_array_columns(
+        gdf_nodes, [c for c in NODE_ARRAY_COLUMNS if c in gdf_nodes.columns]
+    )
+
+    built_edges = edges_out[edges_out["is_built"]]
+    built_node_ids = set(built_edges["start_node"]) | set(built_edges["end_node"])
+
+    edges_out.to_file(outputpath / "edges.gpkg")
+    built_edges.to_file(outputpath / "built_edges.gpkg")
+    nodes_out.to_file(outputpath / "nodes.gpkg")
+    nodes_out[nodes_out["node_id"].isin(built_node_ids)].to_file(
+        outputpath / "built_nodes.gpkg"
+    )

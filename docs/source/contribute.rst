@@ -31,7 +31,7 @@ Set up a development environment
 --------------------------------
 
 We recommend conda/mamba, but any virtual env works.
-# TODO check this
+
 .. code-block:: bash
 
    # clone your fork (or the main repo if you have push rights)
@@ -46,28 +46,25 @@ We recommend conda/mamba, but any virtual env works.
    pip install -e ".[dev,docs]"
 
    # (optional) install pre-commit hooks to auto-format/check on every commit
-   pip install pre-commit
+   # (pre-commit is already included in the `dev` extras)
    pre-commit install
 
 Coding style & conventions
 --------------------------
 
-- Python version: 3.10+ (match project config/CI)
-- Type hints: required in public APIs. Keep them descriptive.
+- Python version: 3.11-3.15 (3.13 recommended; match project config/CI)
+- Type hints: required in public APIs, but not implemented yet.
 - Docstrings: NumPy-style (Sphinx is configured with ``napoleon``).
-- Imports: standard library → third-party → local; avoid unused imports.
-- Formatting/linting (recommended):
-  - `black` for code formatting
-  - `isort` for imports
-  - `ruff` (or `flake8`) for linting
+- Imports: standard library → third-party → local. Avoid unused imports.
+- Formatting/linting via ``ruff`` (lint + format), wired up in
+  ``.pre-commit-config.yaml``.
 
 If you enabled ``pre-commit``, these run automatically. Otherwise:
-# TODO check this
+
 .. code-block:: bash
 
-   ruff check .           # or: flake8
-   isort .
-   black .
+   ruff check .
+   ruff format --check .
 
 Run the test suite
 ------------------
@@ -82,25 +79,19 @@ We use ``pytest``. Always run tests locally before opening a PR.
    # run tests
    pytest
 
-   # (optional) coverage report
-   pytest --maxfail=1 --disable-warnings -q --cov=topotherm --cov-report=term-missing
-   # TODO CHECK THIS
-
 Add or update documentation
 ---------------------------
 
 - User-facing changes should update the docs.
 - API docs are built automatically from docstrings (AutoAPI).
-- The docs homepage includes ``README.md``; section pages
-  (Install, Usage, …) include slices of the README.
 
 Build docs locally:
 
 .. code-block:: bash
 
    pip install -e ".[docs]"
-   sphinx-build -b html docs/source docs/_build/html
-   # open docs/_build/html/index.html
+   sphinx-build -b html docs/source docs/build/html
+   # open docs/build/html/index.html
 
 Git workflow
 ------------
@@ -120,7 +111,7 @@ Pull request checklist
 - [ ] Tests added/updated and pass locally (``pytest``)
 - [ ] Docs updated if user-facing behavior changed
 - [ ] Type hints and NumPy-style docstrings for public APIs
-- [ ] ``pre-commit`` (or ``ruff/isort/black``) ran cleanly
+- [ ] ``pre-commit`` (or ``ruff check .`` and ``ruff format --check .``) ran cleanly
 - [ ] brief summary in PR description
 
 Reporting bugs
