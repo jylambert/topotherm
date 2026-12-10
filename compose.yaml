@@ -1,0 +1,10 @@
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    image: topotherm-dev
+    volumes:
+      - .:/workspace
+    stdin_open: true
+    tty: true

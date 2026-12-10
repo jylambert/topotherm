@@ -22,6 +22,7 @@ district heating network design.
     - [Get the Code](#get-the-code)
     - [Install the required Python packages](#install-the-required-python-packages)
     - [Anaconda](#anaconda)
+    - [Docker](#docker)
     - [Solver](#solver)
       - [Gurobi](#gurobi)
       - [Open-source Alternatives](#open-source-alternatives)
@@ -98,6 +99,22 @@ To install the dependencies with anaconda or mamba:
 cd topotherm
 mamba env create -f environment.yml -n topotherm
 mamba activate topotherm
+```
+
+### Docker
+
+Build and run the standalone image (includes HiGHS):
+
+```bash
+docker build -t topotherm .
+docker run --rm topotherm python examples/single_design_period/run.py
+```
+
+For local development with a bind-mounted workspace (`[dev,docs]` extras and `git`):
+
+```bash
+docker compose build
+docker compose run --rm dev pytest
 ```
 
 ### Solver

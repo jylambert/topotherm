@@ -41,6 +41,20 @@ We recommend installing dependencies using Anaconda or Mamba::
     mamba activate topotherm
 
 ------
+Docker
+------
+
+To build and run topotherm locally in a container (includes the HiGHS solver)::
+
+    docker build -t topotherm .
+    docker run --rm topotherm python examples/single_design_period/run.py
+
+For development with a bind-mounted workspace (``[dev,docs]`` extras and ``git``)::
+
+    docker compose build
+    docker compose run --rm dev pytest
+
+------
 Solver
 ------
 
