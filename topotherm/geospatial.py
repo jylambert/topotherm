@@ -94,37 +94,7 @@ def _nearest_edge_lines(points: gpd.GeoSeries, edges: gpd.GeoSeries) -> np.ndarr
     return lines
 
 
-# ---------------------------------------------------------------------------
-# Public geometry functions
-# ---------------------------------------------------------------------------
-def create_connection_lines(
-    points: gpd.GeoSeries, edges: gpd.GeoSeries
-) -> gpd.GeoSeries:
-    """
-    Creates a connection line from each point to its nearest edge
-
-    Parameters
-    ----------
-    points : gpd.GeoSeries
-        Points which should be connected
-    edges : gpd.GeoSeries
-        Edges (LineString or MultiLineString) to which the points should be connected
-
-    Returns
-    -------
-    lines : gpd.GeoSeries
-        Lines from each point to the nearest point on the nearest edge,
-        with the same index as points
-    """
-    _validate_geoseries(points, {"Point"}, "points")
-    _validate_geoseries(edges, {"LineString", "MultiLineString"}, "edges")
-    _validate_same_crs(points, edges, "points", "edges")
-    return gpd.GeoSeries(
-        _nearest_edge_lines(points, edges), index=points.index, crs=points.crs
-    )
-
-
-def project_points_on_nearest_edges(
+def _project_points_on_nearest_edges(
     points: gpd.GeoSeries, edges: gpd.GeoSeries
 ) -> gpd.GeoSeries:
     """
@@ -231,14 +201,14 @@ def connect_sinks_from_gdfs(
     )
 
     # 1. Connection points: nearest point on the road network for each source/sink
-    connection_points = project_points_on_nearest_edges(src_snk, road_lines)
+    connection_points = _project_points_on_nearest_edges(src_snk, road_lines)
 
     # 2. Merge connection points closer than 2 * buffer and project the
     #    cluster centers back onto the road network
     _, merged_xy = _cluster_points(
         shapely.get_coordinates(connection_points.to_numpy()), 2 * buffer
     )
-    split_points = project_points_on_nearest_edges(
+    split_points = _project_points_on_nearest_edges(
         gpd.GeoSeries(shapely.points(merged_xy), crs=target_crs), road_lines
     )
 
