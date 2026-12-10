@@ -52,7 +52,7 @@ We recommend conda/mamba, but any virtual env works.
 Coding style & conventions
 --------------------------
 
-- Python version: 3.10–3.15 (3.13 recommended; match project config/CI)
+- Python version: 3.11–3.15 (3.13 recommended; match project config/CI)
 - Type hints: required in public APIs. Keep them descriptive.
 - Docstrings: NumPy-style (Sphinx is configured with ``napoleon``).
 - Imports: standard library → third-party → local; avoid unused imports.
@@ -84,16 +84,14 @@ Add or update documentation
 
 - User-facing changes should update the docs.
 - API docs are built automatically from docstrings (AutoAPI).
-- The docs homepage includes ``README.md``; section pages
-  (Install, Usage, …) include slices of the README.
 
 Build docs locally:
 
 .. code-block:: bash
 
    pip install -e ".[docs]"
-   sphinx-build -b html docs/source docs/_build/html
-   # open docs/_build/html/index.html
+   sphinx-build -b html docs/source docs/build/html
+   # open docs/build/html/index.html
 
 Git workflow
 ------------
@@ -113,7 +111,7 @@ Pull request checklist
 - [ ] Tests added/updated and pass locally (``pytest``)
 - [ ] Docs updated if user-facing behavior changed
 - [ ] Type hints and NumPy-style docstrings for public APIs
-- [ ] ``pre-commit`` (or ``ruff/isort/black``) ran cleanly
+- [ ] ``pre-commit`` (or ``ruff check .`` and ``ruff format --check .``) ran cleanly
 - [ ] brief summary in PR description
 
 Reporting bugs

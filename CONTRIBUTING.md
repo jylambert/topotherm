@@ -30,4 +30,4 @@ ruff check .
 pytest
 ```
 
-Both must pass. Currently they run in CI on Python 3.10 to 3.15.
+Both must pass. Currently they run in CI on Python 3.11 to 3.15.

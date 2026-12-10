@@ -21,18 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - STS and MTS now share the same input/output format and pre-/postprocessing pipeline; the MTS model is aligned more closely with STS.
 - Models use `quicksum` and expression-based objective terms instead of Python loops.
 - Hydraulics module updated to the new pipeline; unused functions removed.
-- Documentation updated: getting started (optimization modes, multiple design period data layout), methodology (MTS assumptions, sensitivity formulation, units table), and changelog pages.
+- Documentation updated: getting started (optimization modes, multiple design period data layout, input/output schema), methodology (aligned MTS formulation, sensitivity formulation, units table), testing (`--solver` flag), and changelog pages.
 - Additional publications that use topotherm were listed.
-- Drop Python 3.10, support 3.14, 3.15.
+- Drop Python 3.10, support 3.11–3.15.
 - `assign_pipe_parameters` is vectorized: one regression per distinct `(dn_min, dn_max)` pair instead of per edge, works with any edge index, raises on unknown DN values, and no longer modifies `settings`.
 - Time-step column handling is consolidated in `topotherm._validators`; `utils.load_array_columns` and `create_matrices` reuse it.
-- Test suite: shared solver fixture and workflow helpers; the MTS tests are parametrized over both optimization modes and now also cover the postprocessing pipeline.
+- Test suite: shared solver fixture and workflow helpers; the MTS tests cover all three optimization modes (`forced`, `economic`, `sensitivity`), single-sink edge cases, and the postprocessing pipeline.
 
 ### Fixed
 
 - Thermal losses are now calculated with the ground temperature instead of the ambient air temperature.
 - Slicing bug in the heat-loss regression in `hydraulic.py`.
 - Fixed and variable costs were swapped in the STS postprocessing.
+- `Settings` now uses `default_factory` instead of shared mutable default sub-models, and `models.sets.create` handles 1D single-sink/single-source arrays cleanly.
 
 ### Breaking
 

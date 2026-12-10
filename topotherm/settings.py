@@ -2,8 +2,7 @@
 be modified and adapted to each case through a .yaml file (see examples)."""
 
 import os
-import warnings
-from typing import Any, List, Union
+from typing import List, Union
 
 import yaml
 from pydantic import BaseModel, Field, computed_field, field_validator
@@ -203,31 +202,12 @@ class Settings(BaseModel, extra="forbid"):
     """Class for the settings of the optimization problem which is passed
     to the regression, optimization model, and postprocessing."""
 
-    water: Water
-    ground: Ground
-    temperatures: Temperatures
-    piping: Piping
-    solver: Solver
-    economics: Economics
-
-    def __init__(
-        self,
-        water: Water = Water(),
-        ground: Ground = Ground(),
-        temperatures: Temperatures = Temperatures(),
-        piping: Piping = Piping(),
-        solver: Solver = Solver(),
-        economics: Economics = Economics(),
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(
-            water=water,
-            ground=ground,
-            temperatures=temperatures,
-            piping=piping,
-            solver=solver,
-            economics=economics,
-        )
+    water: Water = Field(default_factory=Water)
+    ground: Ground = Field(default_factory=Ground)
+    temperatures: Temperatures = Field(default_factory=Temperatures)
+    piping: Piping = Field(default_factory=Piping)
+    solver: Solver = Field(default_factory=Solver)
+    economics: Economics = Field(default_factory=Economics)
 
 
 def load(file_path: Union[str, os.PathLike[str]]) -> Settings:
@@ -246,8 +226,4 @@ def load(file_path: Union[str, os.PathLike[str]]) -> Settings:
     """
     with open(file_path, "r", encoding="utf-8") as file:
         data = yaml.safe_load(file)
-    # check if there are keys which are not in the model
-    for key in data.keys():
-        if key not in Settings.model_fields.keys():
-            warnings.warn(f"Key {key} is not in the model.")
     return Settings(**data)

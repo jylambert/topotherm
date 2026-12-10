@@ -101,9 +101,9 @@ def create_matrices_from_gdf(
     gdf_nodes : gpd.GeoDataFrame
         Nodes containing information on sinks, sources and internal nodes.
         Required columns: node_id (unique), type ("internal", "source", "sink"),
-        substation_cost_annualized (for sinks), and per sink the heat demand and
-        full load hours, either as array columns q_snk and flh_snk or as one
-        column per time step (q_snk_0, ..., flh_snk_0, ...).
+        and per sink the heat demand and full load hours, either as array
+        columns q_snk and flh_snk or as one column per time step
+        (q_snk_0, ..., flh_snk_0, ...).
     gdf_edges : gpd.GeoDataFrame
         Edges describing how the nodes are connected. Required columns:
         edge_id, start_node, end_node, length.

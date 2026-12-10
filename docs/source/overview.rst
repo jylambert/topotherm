@@ -21,7 +21,6 @@ Features
     * Multiple time-steps version additionally includes operation with variable
         heating demands.
     * Greenfield optimization
-    * Existing network in development.
+    * Existing networks and multi-period expansion available as closed source for now [8. December 2026]. Contact the development team at info@topotherm.com for further information.
 * Forced and economic expansion of the district heating network to consumers.
 * Supports all solvers of pyomo
-* Plotting functions included

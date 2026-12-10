@@ -311,7 +311,7 @@ def create(
 
     mdl.is_built = pyo.Expression(
         mdl.set_n_i,
-        rule=lambda m, j: mdl.lambda_["ij", j] + mdl.lambda_["ji", j],
+        rule=lambda m, j: m.lambda_["ij", j] + m.lambda_["ji", j],
         doc="direction sum; 1 == pipe in use",
     )
 
