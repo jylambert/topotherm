@@ -16,8 +16,6 @@ import topotherm as tt
 from tests.helpers import (
     TOL,
     check_solution_consistency,
-    p_max_pipe_const,
-    regression_dicts,
     run_postprocessing,
     solve_model,
 )
@@ -162,7 +160,7 @@ def test_sets_single_sink_and_1d_arrays():
             "length": [50.0, 50.0],
             "geometry": [LineString([(0, 0), (1, 0)]), LineString([(1, 0), (2, 0)])],
             "dn_min": [np.nan, np.nan],
-            "dn_max": [np.nan, np.nan]
+            "dn_max": [np.nan, np.nan],
         },
         crs="EPSG:25832",
     )
