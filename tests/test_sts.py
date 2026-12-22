@@ -10,8 +10,6 @@ from pytest import approx
 import topotherm as tt
 from tests.helpers import (
     check_solution_consistency,
-    p_max_pipe_const,
-    regression_dicts,
     run_postprocessing,
     solve_model,
 )
@@ -38,19 +36,15 @@ def build_inputs(settings):
     return gdf_nodes, gdf_edges, mat
 
 
-def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
+def build_model(mat, settings, mode, q_snk_tot=None):
     """Create the single time step model for the given optimization mode."""
     sets = tt.models.sets.create(mat)
     if q_snk_tot is not None:
         sets["q_snk_tot"] = q_snk_tot
 
-    inv, loss = regression_dicts(gdf_edges)
     return tt.models.single_timestep.create(
         matrices=mat,
         sets=sets,
-        p_max_pipe_const=p_max_pipe_const(gdf_edges),
-        regression_inst=inv,
-        regression_losses=loss,
         economics=settings.economics,
         optimization_mode=mode,
     )
@@ -59,7 +53,7 @@ def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
 def test_sts_forced(solver_name, tmp_path):
     settings = tt.settings.load(CONFIGPATH)
     gdf_nodes, gdf_edges, mat = build_inputs(settings)
-    model = build_model(mat, gdf_edges, settings, "forced")
+    model = build_model(mat, settings, "forced")
     solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)
@@ -75,7 +69,7 @@ def test_sts_eco(solver_name, tmp_path):
     settings = tt.settings.load(CONFIGPATH)
     settings.economics.heat_price = 0.20  # same as the economic example
     gdf_nodes, gdf_edges, mat = build_inputs(settings)
-    model = build_model(mat, gdf_edges, settings, "economic")
+    model = build_model(mat, settings, "economic")
     solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)
@@ -91,7 +85,7 @@ def test_sts_sensitivity(solver_name):
     settings = tt.settings.load(CONFIGPATH)
     gdf_nodes, gdf_edges, mat = build_inputs(settings)
     q_snk_tot = 0.5 * float((mat["q_snk"] * mat["flh_snk"]).sum())
-    model = build_model(mat, gdf_edges, settings, "sensitivity", q_snk_tot)
+    model = build_model(mat, settings, "sensitivity", q_snk_tot)
     solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)

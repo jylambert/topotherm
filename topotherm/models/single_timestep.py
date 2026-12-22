@@ -13,9 +13,6 @@ from topotherm.settings import Economics, Settings
 def create(
     matrices: dict,
     sets: dict,
-    p_max_pipe_const,
-    regression_inst: dict,
-    regression_losses: dict,
     economics: Economics = Settings().economics,
     optimization_mode: str = "forced",
 ):
@@ -30,10 +27,6 @@ def create(
         ``a_i``, ``a_src``, ``a_snk``, ``l_i``, ``q_snk``, ``flh_snk``, ``flh_src``.
     sets : dict
         Dictionary with the sets for the optimization, obtained from ``matrices``.
-    regression_inst : dict
-        Dictionary with the regression coefficients for the thermal capacity.
-    regression_losses : dict
-        Dictionary with the regression coefficients for the heat losses.
     economics : topotherm.settings.Economics
         Object with the economic parameters.
     optimization_mode : str
@@ -158,8 +151,8 @@ def create(
         mdl.set_n_i,
         mdl.set_t,
         domain=pyo.NonNegativeReals,
-        initialize=lambda m, d, i, j, t: p_max_pipe_const[j],
-        bounds=lambda m, d, i, j, t: (0, p_max_pipe_const[j]),
+        initialize=lambda m, d, i, j, t: matrices["q_max_pipe_const"][j],
+        bounds=lambda m, d, i, j, t: (0, matrices["q_max_pipe_const"][j]),
         doc="Heat power at the pipes",
     )
 
@@ -258,8 +251,8 @@ def create(
         # flows into and out of pipe
         flows = m.P[d, "in", j, t] - m.P[d, "out", j, t]
         # thermal losses calculation
-        variable = regression_losses["a"][j] * m.P[d, "in", j, t]
-        fix = regression_losses["b"][j] * m.lambda_[d, j]
+        variable = matrices["r_heat_loss"]["a"][j] * m.P[d, "in", j, t]
+        fix = matrices["r_heat_loss"]["b"][j] * m.lambda_[d, j]
         return flows - (variable + fix) * matrices["l_i"][j] == 0
 
     mdl.cons_power_balance_pipe = pyo.Constraint(
@@ -271,7 +264,7 @@ def create(
     )
 
     def power_bigm_P(m, d, j, t):
-        lhs = m.P[d, "in", j, t] - p_max_pipe_const[j] * m.lambda_[d, j]
+        lhs = m.P[d, "in", j, t] - matrices["q_max_pipe_const"][j] * m.lambda_[d, j]
         rhs = 0
         return lhs <= rhs
 
@@ -435,14 +428,14 @@ def create(
     def pipe_var(k):
         return (
             pipe_cap(k)
-            * regression_inst["a"][k]
+            * matrices["r_inv"]["a"][k]
             * matrices["l_i"][k]
             * mdl.annuity_pipes
         )
 
     def pipe_fix(k):
         return (
-            regression_inst["b"][k]
+            matrices["r_inv"]["b"][k]
             * (mdl.lambda_["ij", k] + mdl.lambda_["ji", k])
             * matrices["l_i"][k]
             * mdl.annuity_pipes

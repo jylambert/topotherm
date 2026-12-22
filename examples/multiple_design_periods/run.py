@@ -37,21 +37,11 @@ def main(filepath, outputpath, solver=SOLVER, mode=MODE):
 
     gdf_edges = tt.preprocessing.assign_pipe_parameters(gdf_edges, settings)
     mat = tt.create_matrices.create_matrices_from_gdf(gdf_nodes, gdf_edges)
-
-    # write regression values into an iterable dictionary
-    r_thermal_cap = {"a": gdf_edges["inv_var"].values, "b": gdf_edges["inv_fix"].values}
-    r_heat_loss = {"a": gdf_edges["heat_var"].values, "b": gdf_edges["heat_fix"].values}
-
-    # convert values for maximal thermal flow into a numpy array
-    p_max_pipe_const = np.round(gdf_edges["power_flow_max"].to_numpy(dtype=float), 2)
     model_sets = tt.models.sets.create(mat)
 
     model = tt.models.multi_timestep.create(
         matrices=mat,
         sets=model_sets,
-        p_max_pipe_const=p_max_pipe_const,
-        regression_inst=r_thermal_cap,
-        regression_losses=r_heat_loss,
         economics=settings.economics,
         optimization_mode=mode,
     )

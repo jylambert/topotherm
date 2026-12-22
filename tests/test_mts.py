@@ -16,8 +16,6 @@ import topotherm as tt
 from tests.helpers import (
     TOL,
     check_solution_consistency,
-    p_max_pipe_const,
-    regression_dicts,
     run_postprocessing,
     solve_model,
 )
@@ -96,19 +94,15 @@ def build_inputs():
     return nodes, edges, mat, settings
 
 
-def build_model(mat, gdf_edges, settings, mode, q_snk_tot=None):
+def build_model(mat, settings, mode, q_snk_tot=None):
     """Create the multiple time step model for the given optimization mode."""
     sets = tt.models.sets.create(mat)
     if q_snk_tot is not None:
         sets["q_snk_tot"] = q_snk_tot
 
-    inv, loss = regression_dicts(gdf_edges)
     return tt.models.multi_timestep.create(
         matrices=mat,
         sets=sets,
-        p_max_pipe_const=p_max_pipe_const(gdf_edges),
-        regression_inst=inv,
-        regression_losses=loss,
         economics=settings.economics,
         optimization_mode=mode,
     )
@@ -124,7 +118,7 @@ def test_mts(solver_name, mode, tmp_path):
         if mode == "sensitivity"
         else None
     )
-    model = build_model(mat, edges, settings, mode, q_snk_tot)
+    model = build_model(mat, settings, mode, q_snk_tot)
     solve_model(model, settings, solver_name)
 
     check_solution_consistency(model)
@@ -147,6 +141,7 @@ def test_mts(solver_name, mode, tmp_path):
 
 def test_sets_single_sink_and_1d_arrays():
     """Single-sink networks and 1D adjacency vectors work cleanly in sets.create."""
+    settings = tt.settings.load(CONFIGPATH)
     nodes = gpd.GeoDataFrame(
         {
             "node_id": ["src", "n1", "c1"],
@@ -164,9 +159,12 @@ def test_sets_single_sink_and_1d_arrays():
             "end_node": ["n1", "c1"],
             "length": [50.0, 50.0],
             "geometry": [LineString([(0, 0), (1, 0)]), LineString([(1, 0), (2, 0)])],
+            "dn_min": [np.nan, np.nan],
+            "dn_max": [np.nan, np.nan],
         },
         crs="EPSG:25832",
     )
+    edges = tt.preprocessing.assign_pipe_parameters(edges, settings)
     mat = tt.create_matrices.create_matrices_from_gdf(nodes, edges)
     sets_2d = tt.models.sets.create(mat)
     assert sets_2d["connection_snk_ij"] == [1]

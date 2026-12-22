@@ -131,7 +131,10 @@ def create_matrices_from_gdf(
     """
     _require_columns(gdf_nodes, {"node_id", "type"}, "gdf_nodes")
     _require_columns(
-        gdf_edges, {"edge_id", "start_node", "end_node", "length"}, "gdf_edges"
+        gdf_edges, {"edge_id", "start_node", "end_node", "length",
+                    "inv_var", "inv_fix", "heat_var", "heat_fix",
+                    "power_flow_max"},
+        "gdf_edges"
     )
 
     node_index = pd.Index(gdf_nodes["node_id"])
@@ -205,6 +208,13 @@ def create_matrices_from_gdf(
         weighted, total_q, out=np.zeros_like(weighted), where=total_q != 0
     )
     mat["flh_src"] = np.tile(np.round(flh_mean, 2), (len(src_pos), 1))
+
+    # write regression values into an iterable dictionary
+    mat["r_inv"] = {"a": gdf_edges["inv_var"].values, "b": gdf_edges["inv_fix"].values}
+    mat["r_heat_loss"] = {"a": gdf_edges["heat_var"].values, "b": gdf_edges["heat_fix"].values}
+
+    # convert values for maximal thermal flow into a numpy array
+    mat["q_max_pipe_const"] = np.round(gdf_edges["power_flow_max"].to_numpy(dtype=float), 2)
 
     mat["node_id"] = gdf_nodes["node_id"]
     mat["edge_id"] = gdf_edges["edge_id"]
