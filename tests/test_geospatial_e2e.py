@@ -97,6 +97,9 @@ def case(request, tmp_path_factory):
     geo_file = Path(geo.__file__).resolve()
     nodes = gpd.read_file(out / "nodes.gpkg")
     edges = gpd.read_file(out / "edges.gpkg")
+    edges = edges.assign(
+        inv_var=1.0, inv_fix=1.0, heat_var=1.0, heat_fix=1.0, power_flow_max=100.0
+    )
     return SimpleNamespace(
         name=request.param,
         spec=spec,
@@ -357,6 +360,9 @@ def test_files_match_in_memory_result(case):
     for col in ("edge_id", "start_node", "end_node"):
         assert list(edges[col]) == list(case.edges[col])
 
+    edges = edges.assign(
+        inv_var=1.0, inv_fix=1.0, heat_var=1.0, heat_fix=1.0, power_flow_max=100.0
+    )
     mat = create_matrices_from_gdf(nodes, edges)
     for key in ("a_i", "a_src", "a_snk"):
         np.testing.assert_array_equal(mat[key], case.mat[key])
