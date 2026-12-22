@@ -13,9 +13,6 @@ from topotherm.settings import Economics, Settings
 def create(
     matrices: dict,
     sets: dict,
-    p_max_pipe_const,
-    regression_inst,
-    regression_losses,
     economics: Economics = Settings().economics,
     optimization_mode: str = "forced",
 ) -> pyo.ConcreteModel:
@@ -31,10 +28,6 @@ def create(
         ``a_i``, ``a_src``, ``a_snk``, ``l_i``, ``q_snk``, ``flh_snk``, ``flh_src``.
     sets : dict
         Sets for the optimization, obtained from ``matrices``.
-    regression_inst : dict
-        Regression coefficients for the thermal capacity.
-    regression_losses : dict
-        Regression coefficients for the heat losses.
     economics : Economics
         Economic parameters of the system.
     optimization_mode : str
@@ -159,8 +152,8 @@ def create(
         mdl.set_n_i,
         mdl.set_t,
         domain=pyo.NonNegativeReals,
-        initialize=lambda m, d, i, j, t: p_max_pipe_const[j],
-        bounds=lambda m, d, i, j, t: (0, p_max_pipe_const[j]),
+        initialize=lambda m, d, i, j, t: matrices["q_max_pipe_const"][j],
+        bounds=lambda m, d, i, j, t: (0, matrices["q_max_pipe_const"][j]),
         doc="Heat power at the pipes",
     )
 
@@ -168,8 +161,8 @@ def create(
         mdl.set_n_i,
         doc="Thermal capacity of each pipe",
         domain=pyo.NonNegativeReals,
-        initialize=lambda m, j: p_max_pipe_const[j],
-        bounds=lambda m, j: (0, p_max_pipe_const[j]),
+        initialize=lambda m, j: matrices["q_max_pipe_const"][j],
+        bounds=lambda m, j: (0, matrices["q_max_pipe_const"][j]),
     )
 
     # Binaries for the chosen direction of a pipe
@@ -262,8 +255,8 @@ def create(
         # flows into and out of pipe
         flows = m.P[d, "in", j, t] - m.P[d, "out", j, t]
         # thermal losses calculation
-        variable = regression_losses["a"][j] * m.P[d, "in", j, t]
-        fix = regression_losses["b"][j] * m.lambda_[d, j, t]
+        variable = matrices["r_heat_loss"]["a"][j] * m.P[d, "in", j, t]
+        fix = matrices["r_heat_loss"]["b"][j] * m.lambda_[d, j, t]
         return flows - (variable + fix) * matrices["l_i"][j] == 0
 
     mdl.cons_power_balance_pipe = pyo.Constraint(
@@ -275,7 +268,7 @@ def create(
     )
 
     def power_bigm_P(m, d, j, t):
-        lhs = m.P[d, "in", j, t] - p_max_pipe_const[j] * m.lambda_[d, j, t]
+        lhs = m.P[d, "in", j, t] - matrices["q_max_pipe_const"][j] * m.lambda_[d, j, t]
         rhs = 0
         return lhs <= rhs
 
@@ -288,7 +281,7 @@ def create(
     )
 
     def power_max_p_built_const(m, j):
-        return m.P_cap[j] - p_max_pipe_const[j] * m.lambda_b[j] <= 0
+        return m.P_cap[j] - matrices["q_max_pipe_const"][j] * m.lambda_b[j] <= 0
 
     mdl.cons_power_max_P_built_const = pyo.Constraint(
         mdl.set_n_i,
@@ -434,14 +427,14 @@ def create(
     def pipe_var(k):
         return (
             mdl.P_cap[k]
-            * regression_inst["a"][k]
+            * matrices["r_inv"]["a"][k]
             * matrices["l_i"][k]
             * mdl.annuity_pipes
         )
 
     def pipe_fix(k):
         return (
-            regression_inst["b"][k]
+            matrices["r_inv"]["b"][k]
             * mdl.lambda_b[k]
             * matrices["l_i"][k]
             * mdl.annuity_pipes
