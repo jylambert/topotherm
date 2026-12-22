@@ -5,6 +5,18 @@ Selected changes to topotherm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+ 
+### Changed
+
+- Moved regression parameters and maximal thermal capacity from function input to create_matrices
+
+### Fixed
+ 
+- Ground term of the thermal resistance in `hydraulic.thermal_resistance` uses `ln(4h/D)` instead of `ln(8h/D)` (depth `h` to the pipe axis, jacket diameter `D`). Heat losses increase by about 1 to 4 % with the default settings.
+ 
+
+
 ## [0.7.0]
 
 ### Added
