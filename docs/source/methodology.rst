@@ -20,51 +20,65 @@ The following equations are used to form a full non-linear thermo-hydraulic mode
 Calculating the pressure loss between the nodes :math:`i` and :math:`j`:
 
 .. math::
-  
+
   \Delta p_{ij} = f_{ij} \cdot \frac{\text{l}_{ij}}{d_{ij}} \cdot \frac{v_{ij}^2}{2} \cdot \rho
-   
+
 Calculating the Reynolds Number:
 
-.. math:: 
-  
-  Re_{ij} = \frac{\rho \cdot v_{ij} \cdot d_{ij}}{\mu} 
+.. math::
+
+  Re_{ij} = \frac{\rho \cdot v_{ij} \cdot d_{ij}}{\mu}
 
 Calculate the friction factor for a turbulent flow (Re > 2300) with pipe roughness :math:`\epsilon`
 
-.. math:: 
+.. math::
 
   f_{ij} = \left[ -1.8 \cdot \log \left( \left(\frac{\varepsilon}{3.7 \cdot d_{ij}}\right)^{1.11} + \frac{6.9}{Re_{ij}} \right) \right]^{-2}
-    
-An iterative calculation (using SciPy) is performed to determine the maximum velocity in a pipe with a given inner diameter. The specific pressure drop per meter pipe length should range from 70 Pa/m to 350 Pa/m and the initial velocity is 0.5 m/s. 
 
-.. math:: 
-  
+An iterative calculation (using SciPy) is performed to determine the maximum velocity in a pipe with a given inner diameter. The specific pressure drop per meter pipe length should range from 70 Pa/m to 350 Pa/m and the initial velocity is 0.5 m/s.
+
+.. math::
+
   v_{max} = \sqrt{\frac{2 \cdot \Delta p_{max} \cdot d}{f \cdot \rho}}
-  
+
 After calculating the maximum speed the maximum flow rate can be calculated using :math:`\dot{m} = \rho \cdot v \cdot A` with the pipe's cross-sectional area A.
 
-To model the thermal behavior of an insulated pipe buried underground the temperature difference :math:`\Theta` between the water temperature in the pipe and the undisturbed ground temperature at pipe depth (``ground.temperature``) is introduced:
+The heat loss of an insulated pipe buried underground is calculated per meter of pipe at design conditions. It depends on the difference between the supply temperature :math:`T_{supply}` (``temperatures.supply``) and the undisturbed ground temperature at pipe depth :math:`T_{ground}` (``ground.temperature``):
 
-.. math:: 
- 
- \Theta_{ij} = \Theta_{i} \cdot \exp\left(\frac{-\text{l}_{ij}}{c_p \cdot \dot{m}_{ij} \cdot R_{ij}}\right)
+.. math::
 
+  \dot{q}_{loss} = \frac{T_{supply} - T_{ground}}{R}
 
-The combined thermal resistance :math:`R_{ij}` of the pipe and soil per unit length is calculated with the ratio :math:`r` between outer and inner diameter. The buried depth of a pipe :math:`h`, as well as the combined thermal resistance.
+The temperature drop of the water along the pipe is neglected, so the specific heat loss :math:`\dot{q}_{loss}` (W/m) is constant over the length of a pipe. Only the heat loss of the supply pipe is considered. This is a deliberate simplification: the heat loss of the return pipe and the mutual thermal influence of the two pipes are not included, so :math:`\dot{q}_{loss}` is not the total loss per meter of trench.
 
-.. math:: 
-  
- R_{ij} = \frac{\ln{\frac{4h}{r \cdot d_{ij}}}}{2\pi \cdot k_{g}} + \frac{\ln{r}}{2\pi \cdot k_{insul}}
+The combined thermal resistance :math:`R` of the soil and the pipe insulation per unit length (m·K/W) is:
 
+.. math::
+
+  R = \frac{1}{2\pi} \left( \frac{1}{k_{g}} \cdot \ln{\frac{4h}{r \cdot d_{o}}} + \frac{1}{k_{insul}} \cdot \ln{r} \right)
+
+where :math:`d_{o}` is the outer diameter of the steel pipe, :math:`r` is the ratio of the jacket diameter to :math:`d_{o}` (so that :math:`r \cdot d_{o}` is the jacket diameter), :math:`h` is the laying depth from the ground surface to the pipe axis (``piping.depth``), and :math:`k_{g}` and :math:`k_{insul}` are the thermal conductivities of the ground (``ground.thermal_conductivity``) and the insulation (``piping.thermal_conductivity``). The thermal resistances of the steel pipe and the jacket pipe are neglected. The inner diameter :math:`d_{i}` (``piping.diameters[].inner``) is the diameter :math:`d` used in the hydraulic equations above.
+
+.. figure:: ../img/pipe_geometry.png
+   :alt: Schematic of a buried pipe with the laying depth h measured from the ground surface to the pipe axis, and a pipe cross-section showing water, steel pipe, insulation and jacket pipe with the inner diameter d_i, outer steel pipe diameter d_o, jacket diameter D, and the radii r_R = d_o/2 and r_M = D/2.
+
+   Laying depth, diameters and radii of a buried district heating pipe (not to scale). Generated with ``docs/img/pipe_geometry.py``.
+
+With the jacket diameter :math:`D = r \cdot d_{o}`, the ground term :math:`\ln(4h / D)` approximates the exact solution :math:`\text{arcosh}(2h / D)` for a pipe with a uniform surface temperature below a ground surface of uniform temperature [#helbig]_. Expressed with the jacket radius :math:`r_{M} = D / 2`, the same term is :math:`\ln(2h / r_{M})`. Note that :math:`r` without an index is the diameter ratio, not a radius. The implementation, :py:func:`topotherm.hydraulic.thermal_resistance`, returns the reciprocal :math:`1/R` in W/(m·K).
+
+.. [#helbig] Helbig, U., Weidlich, I. (2021), *Wärme- und Kälteschutz von Rohrleitungen*, in: Horlacher, H., Helbig, U. (eds.), *Rohrleitungen*, Springer, eq. 19 and 24. https://doi.org/10.1007/978-3-642-45027-3_56-2
 
 Linear regression
 ^^^^^^^^^^^^^^^^^^
 
 To represent the piping diameters in a MILP, they are simplified to continuous and linear. The linearization has the form of :math:`y = a \cdot x + b`, where :math:`y` is the dependent variable, :math:`x` is the independent variable, and the factors :math:`a` and :math:`b` are the regression coefficients.
 
-The thermal losses are calculated through the temperature difference between the flowing water and the pipe calculated earlier using the maximal mass flow rate, and the total investment costs can be assigned by the user.
+Both regressions use the maximal thermal power flow of each available diameter as :math:`x`. The dependent variable :math:`y` is the specific heat loss :math:`\dot{q}_{loss}` for the thermal losses, and the specific pipe costs assigned by the user (``piping.diameters[].cost``) for the investment costs.
 
 .. figure:: ../img/regression.png
+   :alt: Two scatter plots of heat losses in W/m and investment costs in €/m against thermal capacity in MW for each nominal diameter, each with its linear regression line.
+
+   Linear regressions of the specific heat losses (left) and investment costs (right) for the default settings (DN 25 to DN 600). Generated with ``docs/img/regression.py``.
 
 Mixed-integer formulations for district heating network design
 ---------------------------------------------------------------
@@ -83,40 +97,40 @@ The bidirectionality of the network (two edges per pipe) is explicitly considere
 
 * The heat balance of the pipe
 
-.. math:: 
-  
+.. math::
+
   \dot{Q}_{ij,0} - \dot{Q}_{ij,1} -\left(a_{therm} \cdot \dot{Q}_{ij,0} + b_{therm} \cdot \lambda_{ij} \right) \cdot \text{l}_{ij}  = 0  \qquad \forall ij \in \mathcal{A}_{int}
 
 Note: thermal losses are determined by the linear regression coefficients :math:`a_{therm}` and :math:`b_{therm}` while the binary variable :math:`\lambda_{ij}` represents the flow direction of the considered pipe.
 
 * A big-M constraint is formulated to enforce zero thermal power flow if the direction :math:`ij` is not used.
 
-.. math:: 
+.. math::
 
  \dot{Q}_{ij,0} \leq \dot{Q}_{max,cons} \cdot \lambda_{ij} \qquad \forall ij \in {\mathcal{A}_{int}}
 
 
 * Each consumer connection to the district heating grid is modeled as unidirectional, and thus no heat feed-in from a consumer is possible. Consequently, the node energy conservation is formulated as follows:
 
-.. math:: 
+.. math::
 
-  \dot{Q}_{ni,0} - \dot{Q}_{jn,1} - \dot{Q}_{c,n} + \dot{Q}_{p,n} = 0 \qquad \forall n \in \mathcal{N}, \; (ni, jn) \in  {\mathcal{A}_{int}} 
+  \dot{Q}_{ni,0} - \dot{Q}_{jn,1} - \dot{Q}_{c,n} + \dot{Q}_{p,n} = 0 \qquad \forall n \in \mathcal{N}, \; (ni, jn) \in  {\mathcal{A}_{int}}
 
 * Enforcement of unidirectional use of a pipe:
 
-.. math:: 
+.. math::
 
-  \lambda_{ij} + \lambda_{ji} \leq 1 \qquad \forall ij \in {\mathcal{A}_{int}} \; 
+  \lambda_{ij} + \lambda_{ji} \leq 1 \qquad \forall ij \in {\mathcal{A}_{int}} \;
 
 The annuity method distributes investment costs of pipes or heat sources over the defined life span :math:`n_{years}` with an interest rate :math:`w`.
 
-.. math:: 
- 
+.. math::
+
   an = \frac{(1+w)^{n_{years}} \cdot w}{(1+w)^{n_{years}} -1}
- 
+
 Finally, the objective function minimizes the district heating network's total investment and operational costs. The investment costs are determined by the linear regression factors :math:`a_{cost}` and :math:`b_{cost}`. By introducing full load hours flh, the investment and operational costs are weighted.
 
-.. math:: 
+.. math::
 
  \text{min} \; \bigg\{& \sum_{p \in {\mathcal{N}_p}} {\dot{Q}_{\text{inst},p}} \cdot {c_{\text{inv},p}} \cdot an_p  + \sum_{p \in {\mathcal{N}_p}} \dot{Q}_{p} \cdot {c_{\text{fuel},p}} \cdot {\text{flh}}  \\ & + \sum_{ij \in \mathcal{A}_{int}} \left(a_{cost} \cdot (\dot{Q}_{ij,0}+\dot{Q}_{ji,0}) + b_{cost} \cdot (\lambda_{ij}+\lambda_{ji}) \right) \cdot {\text{l}_{ij}} \cdot an_{pipe} \bigg\}
 
@@ -129,8 +143,8 @@ The constraints of mts are as follows:
 
 * The heating power balance of each pipe (aligned with the STS loss linearization):
 
-.. math:: 
-  
+.. math::
+
   \dot{Q}_{ij,0}[t] - \dot{Q}_{ij,1}[t] - \left(a_{therm} \cdot \dot{Q}_{ij,0}[t] + b_{therm} \cdot \lambda_{ij}[t]\right) \cdot \text{l}_{ij} = 0  \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
 * Mapping between flow direction in each time step and the pipe building decision (ensuring a built pipe is active in exactly one direction per time step):
@@ -141,13 +155,13 @@ The constraints of mts are as follows:
 
 * Zero thermal flow if the direction :math:`ij` of a pipe is not used.
 
-.. math:: 
+.. math::
 
   \dot{Q}_{ij,0}[t] \leq \dot{Q}_{max,cons} \cdot \lambda_{ij}[t] \qquad \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T}
 
 * The maximal thermal power inflow ̇at each time step is limited to the maximal thermal capacity of a pipe and to the binary decision.
 
-.. math:: 
+.. math::
 
   &\dot{Q}_{ij,0}[t] \leq {\dot{Q}_{\text{cap},ij}} \qquad & \forall ij \in {\mathcal{A}_{int}}, \forall t \in \mathcal{T} \\ & {\dot{Q}_{\text{cap},ij}} \leq \dot{Q}_{max,cons} \cdot {\lambda_{\text{built},ij}} \qquad & \forall ij \in {\mathcal{A}_{int}}
 

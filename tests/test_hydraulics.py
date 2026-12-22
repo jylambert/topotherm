@@ -28,8 +28,8 @@ def test_regression():
 
     # heat loss regression, supply 90 °C against ground 10 °C
     a, b = hydraulic.regression_heat_losses(THERMAL_CAPACITY, HEAT_LOSS)
-    assert a == approx(9.753e-08, rel=0.01)
-    assert b == approx(0.01908, rel=0.01)
+    assert a == approx(1.033e-07, rel=0.01)
+    assert b == approx(0.01955, rel=0.01)
 
 
 def test_regression_default_is_full_range():
@@ -84,6 +84,20 @@ def test_regression_invalid_range():
 def test_heat_loss_pipe():
     """Heat loss is coefficient times temperature difference"""
     assert hydraulic.heat_loss_pipe(90, 0.2, 10) == approx(16.0)
+
+
+def test_thermal_resistance_exact_solution():
+    """Ground term matches the exact solution arcosh(2h/D) of a buried pipe"""
+    outer = np.array(settings.piping.outer)
+    jacket = np.array(settings.piping.jacket)
+    depth = settings.piping.depth
+    resistance = (
+        np.log(jacket / outer) / settings.piping.thermal_conductivity
+        + np.arccosh(2 * depth / jacket) / settings.ground.thermal_conductivity
+    ) / (2 * np.pi)
+
+    result = hydraulic.thermal_resistance(outer, jacket / outer, depth, settings)
+    assert result == approx(1 / resistance, rel=1e-3)
 
 
 def test_u_value():

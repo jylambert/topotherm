@@ -138,9 +138,14 @@ def thermal_resistance(
     Calculate the linear heat transfer coefficient of a buried single pipe,
     neglecting the mutual influence of supply and return pipes.
 
+    The ground term ``ln(4 * depth / D)`` with the jacket diameter ``D``
+    approximates the exact solution ``arcosh(2 * depth / D)`` for an isothermal
+    pipe below an isothermal ground surface.
+
     References
     ----------
-    Handbook on Planning of District Heating Networks, ch. 7.1.2 (2020).
+    Helbig, U., Weidlich, I. (2021): Wärme- und Kälteschutz von Rohrleitungen,
+    eq. 19 and 24. https://doi.org/10.1007/978-3-642-45027-3_56-2
 
     Parameters
     ----------
@@ -160,7 +165,7 @@ def thermal_resistance(
     """
     outer_diameter = diameter * diameter_ratio
     thermal_resistance_ground = (
-        np.log(8 * depth / outer_diameter) / settings.ground.thermal_conductivity
+        np.log(4 * depth / outer_diameter) / settings.ground.thermal_conductivity
     )
     thermal_resistance_insulation = (
         np.log(diameter_ratio) / settings.piping.thermal_conductivity
