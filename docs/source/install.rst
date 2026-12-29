@@ -50,7 +50,7 @@ As an alternative, you can use `Pixi <https://pixi.sh>`_ to create a reproducibl
     pixi install
     pixi shell            # or prefix commands with `pixi run`
 
-Predefined tasks are provided for examples, testing, linting, and docs (e.g. ``pixi run example-sts``, ``pixi run test``, ``pixi run lint``, ``pixi run docs``).
+Predefined tasks are provided for testing, linting, and docs (``pixi run test``, ``pixi run lint``, ``pixi run docs``).
 
 ------
 Docker

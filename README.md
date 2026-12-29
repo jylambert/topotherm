@@ -112,10 +112,9 @@ pixi install
 pixi shell                  # or prefix commands with `pixi run`
 ```
 
-Predefined tasks are available for examples, testing, linting, and docs:
+Predefined tasks are available for testing, linting, and docs:
 
 ```bash
-pixi run example-sts        # run the single design period example
 pixi run test               # run pytest (dev environment)
 pixi run lint               # run ruff check . (dev environment)
 pixi run docs               # build HTML docs (docs environment)

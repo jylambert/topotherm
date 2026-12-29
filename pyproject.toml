@@ -162,10 +162,6 @@ default = { solve-group = "default" }
 dev = { features = ["dev"], solve-group = "default" }
 docs = { features = ["docs"], solve-group = "default" }
 
-[tool.pixi.tasks]
-example-sts = { cmd = "python run.py", cwd = "examples/single_design_period" }
-example-mts = { cmd = "python run.py", cwd = "examples/multiple_design_periods" }
-
 [tool.pixi.feature.dev.tasks]
 test = "pytest"
 lint = "ruff check ."
