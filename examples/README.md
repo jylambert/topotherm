@@ -41,11 +41,10 @@ GeoPackages (`nodes.gpkg`, `edges.gpkg`, `built_nodes.gpkg`, `built_edges.gpkg`)
 
 ## Solver note
 
-All scripts default to `SOLVER = "highs"` and pass it to `main(solver=SOLVER)`.
-Install the backend with:
+All scripts default to `SOLVER = "highs"` (`highspy` is installed by default) and pass it to `main(solver=SOLVER)`.
+To use an alternative open-source solver such as SCIP:
 
 ```bash
-pip install highspy      # HiGHS (default)
 pip install pyscipopt    # SCIP alternative
 ```
 

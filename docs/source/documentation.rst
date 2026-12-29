@@ -23,5 +23,9 @@ Then, build the HTML documentation with sphinx::
 
     sphinx-build -b html docs/source docs/build/html
 
+Or, if you are using Pixi::
+
+    pixi run docs
+
 Now you can open ``docs/build/html/index.html`` and navigate the
 compiled documentation in html form.

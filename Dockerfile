@@ -24,7 +24,7 @@ CMD ["/bin/bash"]
 FROM base AS runtime
 
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir . highspy
+    && pip install --no-cache-dir .
 
 COPY examples ./examples
 

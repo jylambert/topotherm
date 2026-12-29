@@ -49,6 +49,13 @@ We recommend conda/mamba, but any virtual env works.
    # (pre-commit is already included in the `dev` extras)
    pre-commit install
 
+Alternatively, use `Pixi <https://pixi.sh>`_::
+
+   pixi install -e dev
+   pixi run pre-commit-install
+   pixi run lint
+   pixi run test
+
 Alternatively, use the local Docker dev container (bind-mounts the repository into ``/workspace``):
 
 .. code-block:: bash

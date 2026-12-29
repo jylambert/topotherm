@@ -22,6 +22,7 @@ district heating network design.
     - [Get the Code](#get-the-code)
     - [Install the required Python packages](#install-the-required-python-packages)
     - [Anaconda](#anaconda)
+    - [Pixi](#pixi)
     - [Docker](#docker)
     - [Solver](#solver)
       - [Gurobi](#gurobi)
@@ -101,6 +102,25 @@ mamba env create -f environment.yml -n topotherm
 mamba activate topotherm
 ```
 
+### Pixi
+
+As an alternative to Anaconda/Mamba, you can manage the environment reproducibly with [Pixi](https://pixi.sh) (`pyproject.toml` + `pixi.lock`):
+
+```bash
+cd topotherm
+pixi install
+pixi shell                  # or prefix commands with `pixi run`
+```
+
+Predefined tasks are available for examples, testing, linting, and docs:
+
+```bash
+pixi run example-sts        # run the single design period example
+pixi run test               # run pytest (dev environment)
+pixi run lint               # run ruff check . (dev environment)
+pixi run docs               # build HTML docs (docs environment)
+```
+
 ### Docker
 
 Build and run the standalone image (includes HiGHS):
@@ -150,7 +170,7 @@ cd ../multiple_design_periods
 python run.py    # multiple design periods
 ```
 
-The scripts default to the open-source HiGHS solver (`pip install highspy`);
+The scripts default to the open-source HiGHS solver (included by default via `highspy`);
 see [Solver](#solver) for the alternatives.
 
 ## Documentation
@@ -170,6 +190,7 @@ Build the HTML documentation from the repository root:
 
 ```bash
 sphinx-build -b html docs/source docs/build/html
+# or with Pixi: pixi run docs
 # then open: docs/build/html/index.html
 ```
 
@@ -184,9 +205,10 @@ information.
 
 Testing is done with pytest. Please pass all tests before opening a new pull request.
 
-```python
+```bash
 pip install .[dev]
 pytest
+# or with Pixi: pixi run test
 ```
 
 ## License

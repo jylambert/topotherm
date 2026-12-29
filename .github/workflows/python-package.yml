@@ -53,3 +53,24 @@ jobs:
           python -m pip install ".[docs]"
       - name: Build docs (warnings are errors)
         run: sphinx-build -W --keep-going -b html docs/source docs/build/html
+
+  pixi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Pixi
+        uses: prefix-dev/setup-pixi@v0.11.4
+        with:
+          manifest-path: pyproject.toml
+          environments: default dev docs
+          locked: true
+          cache: true
+      - name: Verify default environment
+        run: pixi run -e default python -c "import topotherm, highspy"
+      - name: Lint with ruff
+        run: pixi run lint
+      - name: Test with pytest
+        run: pixi run test
+      - name: Build docs (warnings are errors)
+        run: pixi run docs-strict

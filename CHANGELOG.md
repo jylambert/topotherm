@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - New figures in the documentation to explain the different pipe diameters and heights.
 - Scripts to regenerate the figures from the documentation
- 
+- Alternative Pixi workspace support (`pyproject.toml` and `pixi.lock`) pinned to Python 3.13 across Linux, macOS, and Windows, with `default`, `dev`, and `docs` environments, predefined tasks (`test`, `lint`, `format`, `docs`, examples), and CI lockfile validation.
+
 ### Changed
 
 - Moved regression parameters and maximal thermal capacity from function input to create_matrices
+- Moved `highspy` from `[project.optional-dependencies].dev` to default package dependencies so the HiGHS solver is available out of the box.
 
 ### Fixed
  
