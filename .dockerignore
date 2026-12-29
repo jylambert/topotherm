@@ -11,3 +11,4 @@ build
 docs/build
 docs/_build
 results
+.pixi
