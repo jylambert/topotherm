@@ -40,6 +40,18 @@ We recommend installing dependencies using Anaconda or Mamba::
     mamba env create -f environment.yml -n topotherm
     mamba activate topotherm
 
+------------------
+Install with Pixi
+------------------
+
+As an alternative, you can use `Pixi <https://pixi.sh>`_ to create a reproducible environment from ``pyproject.toml`` and ``pixi.lock``::
+
+    cd topotherm
+    pixi install
+    pixi shell            # or prefix commands with `pixi run`
+
+Predefined tasks are provided for testing, linting, and docs (``pixi run test``, ``pixi run lint``, ``pixi run docs``).
+
 ------
 Docker
 ------
@@ -75,8 +87,9 @@ https://support.gurobi.com/hc/en-us/articles/360044290292-How-do-I-install-Gurob
 Open Source Alternatives
 ------------------------
 
-You can try the code on smaller districts with several open source solvers,
-such as HiGHS. Other popular open-source options are COIN-OR's cbc or SCIP.::
+You can try the code on smaller districts with several open source solvers.
+HiGHS (``highspy``) is installed by default with topotherm. Other popular
+open-source options are COIN-OR's cbc or SCIP::
 
     mamba activate topotherm
-    pip install highspy
+    mamba install -c conda-forge pyscipopt

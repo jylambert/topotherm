@@ -39,6 +39,7 @@ dependencies = [
     "pydantic",
     "geopandas",
     "shapely",
+    "highspy",
 ]
 
 [project.optional-dependencies]
@@ -46,7 +47,6 @@ dev = [
     "pytest",
     "ruff",
     "pre-commit",
-    "highspy",
 ]
 docs = [
     "sphinx>=7",
@@ -73,6 +73,7 @@ exclude = [
     ".mypy_cache",
     ".nox",
     ".pants.d",
+    ".pixi",
     ".pyenv",
     ".pytest_cache",
     ".pytype",
@@ -145,3 +146,29 @@ convention = "numpy"
 [tool.ruff.lint.flake8-tidy-imports]
 # Disallow all relative imports.
 ban-relative-imports = "all"
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
+[tool.pixi.dependencies]
+python = "3.13.*"
+
+[tool.pixi.pypi-dependencies]
+topotherm = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+dev = { features = ["dev"], solve-group = "default" }
+docs = { features = ["docs"], solve-group = "default" }
+
+[tool.pixi.feature.dev.tasks]
+test = "pytest"
+lint = "ruff check ."
+format = "ruff format ."
+format-check = "ruff format --check ."
+pre-commit-install = "pre-commit install"
+
+[tool.pixi.feature.docs.tasks]
+docs = "sphinx-build -b html docs/source docs/build/html"
+docs-strict = "sphinx-build -W --keep-going -b html docs/source docs/build/html"
