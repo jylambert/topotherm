@@ -19,8 +19,10 @@ piping:
   depth: 2.
 
 solver:
+  name: highs
   mip_gap: 0.01
   time_limit: 15000
+  tee: True
 
 economics:
   source_c_inv: [530., 530.]  # Specific investment cost per installed capacity in €/kW

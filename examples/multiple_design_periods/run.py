@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import geopandas as gpd
-import pyomo.environ as pyo
+from pyomo.contrib.solver.common.factory import SolverFactory
 from pyomo.common.errors import ApplicationError
 
 import topotherm as tt
@@ -20,10 +20,9 @@ OUTPUTPATH = Path(__file__).parent / "results" / "forced"
 CONFIGPATH = Path(__file__).parent / "data" / "multiple_source.yaml"
 
 MODE = "forced"
-SOLVER = "highs"
 
 
-def main(filepath, outputpath, solver=SOLVER, mode=MODE):
+def main(filepath, outputpath, mode=MODE):
 
     outputpath.mkdir(parents=True, exist_ok=True)
     settings = tt.settings.load(CONFIGPATH)
@@ -46,10 +45,15 @@ def main(filepath, outputpath, solver=SOLVER, mode=MODE):
         optimization_mode=mode,
     )
 
-    opt = pyo.SolverFactory(solver)
-    opt.options["mipgap"] = settings.solver.mip_gap
+    solver = settings.solver.name
+    opt = SolverFactory(solver)
     try:
-        opt.solve(model, tee=True)
+        opt.solve(
+            model,
+            time_limit=settings.solver.time_limit,
+            rel_gap=settings.solver.mip_gap,
+            tee=settings.solver.tee,
+        )
     except ApplicationError:
         print(
             f"Solver '{solver}' is not available. "
@@ -71,7 +75,6 @@ if __name__ == "__main__":
     main(
         filepath=DATAPATH,
         outputpath=OUTPUTPATH,
-        solver=SOLVER,
         mode=MODE,
     )
     print(f"Finished {OUTPUTPATH}")

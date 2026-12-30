@@ -6,6 +6,7 @@ from typing import List, Union
 
 import yaml
 from pydantic import BaseModel, Field, computed_field, field_validator
+from typing import Any, Literal
 
 
 class Water(BaseModel, extra="forbid"):
@@ -152,12 +153,18 @@ class Solver(BaseModel, extra="forbid"):
     """Solver properties for the optimization problem. Used for the
     optimization model."""
 
-    mip_gap: float = Field(1e-4, ge=0, description="MIP gap in -")
+    name: Literal["highs", "gurobi_direct", "scip_direct"] = Field(
+        "highs", description="Solver name in Pyomo's new solver interface"
+    )
+    mip_gap: float = Field(1e-2, ge=0, description="Relative MIP gap in -")
     time_limit: int = Field(
         10000, gt=0, description="Time limit for the optimization in seconds"
     )
-    log: str = Field("solver.log", description="Log file for the solver")
-    # @TODO: add more solver options, pass them to the solver flexibly
+    tee: bool = Field(False, description="Print the solver log to the console")
+    options: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Native options passed unchanged to the chosen solver",
+    )
 
 
 class Economics(BaseModel, extra="forbid"):
